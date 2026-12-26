@@ -187,6 +187,24 @@ pub fn default_config_value() -> Value {
     to_value(&default_config())
 }
 
+/// The starter config `jtp init` writes: the defaults with an output folder next to the
+/// config and a PixiJS manifest.
+pub fn starter_config_value() -> Value {
+    let mut config = to_value(&default_config());
+    let root = config.as_object_mut().expect("config is an object");
+    // Empty lists say nothing: they go in when there is something to put in them.
+    root.remove("concurrency");
+    root.insert(
+        "output".to_string(),
+        json!({ "dir": "./atlas", "name": "atlas" }),
+    );
+    root.insert(
+        "manifests".to_string(),
+        json!([{ "format": "pixi", "version": 8 }]),
+    );
+    config
+}
+
 /// The canonical JSON of a config: schema keys only, the form the input hash is taken over.
 pub fn to_value(config: &Config) -> Value {
     let atlas = &config.atlas;

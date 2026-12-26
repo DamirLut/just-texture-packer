@@ -262,7 +262,8 @@ The window has three panes: the folder on the left, the atlas in the middle, the
 the right.
 
 - **Open a folder** with `⌘O` / `Ctrl+O`, or drop one anywhere on the window. Its config is
-  the `packer.config.json` in its root, created when the config is first saved.
+  the `packer.config.json` in its root; a folder without one is offered to create it, with
+  the same defaults `jtp init` writes.
 - **Sources**: the folder as a tree, then every extra input as a second root. Files the pack
   uses are bright, the others are dimmed. Click a file to outline its frames on the page.
 - **Preview**: the page exactly as it is written, every frame outlined; `‹ ›` walk through
@@ -270,14 +271,16 @@ the right.
   fit. Hover a sprite for its name, its place and size on the page, what the trimming took
   away, and the frame drawn inside its source image.
 - **Config**: every option of the config file with what it does and the TexturePacker setting
-  it answers to, in sections that fold under their names. A change packs the preview again;
-  what does not validate is marked under its field.
+  it answers to, in sections that fold under their names. A change packs the preview again
+  and is saved into the file at once, so `jtp pack` outside always sees what the window
+  shows; what does not validate is marked under its field.
 - **Drop a folder or image files** on the open window: they are copied into the folder — or
   into the folder of the tree under the pointer — and packed at once. Folders merge, files
   overwrite, and what is not an image stays out.
 - The status bar at the bottom copies its message and details to the clipboard on a click.
 - **Pack** (`⌘↩` / `Ctrl+Enter`) saves the config and writes the atlas, **Save config**
-  (`⌘S` / `Ctrl+S`) only saves. The title ends with `•` while there are unsaved changes.
+  (`⌘S` / `Ctrl+S`) saves and says so. The title ends with `•` only while a change could
+  not be saved.
 
 ### Building the GUI
 

@@ -30,6 +30,8 @@ pub struct Model {
     pub status: Status,
     /// What just landed on the window; the next result says it, once.
     pub note: Option<String>,
+    /// The folder that opened has no config file; the offer to create one is pending.
+    pub config_offer: bool,
 }
 
 impl Default for Model {
@@ -40,6 +42,7 @@ impl Default for Model {
             job: Job::default(),
             status: Status::hint("Drop a folder or image files anywhere in this window"),
             note: None,
+            config_offer: false,
         }
     }
 }

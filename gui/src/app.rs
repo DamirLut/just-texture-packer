@@ -12,7 +12,10 @@ use std::time::{Duration, Instant};
 use raven::Rid;
 use serde_json::Value;
 
+use just_texture_packer::config::schema::starter_config_value;
 use just_texture_packer::core::pipeline::Packed;
+use just_texture_packer::utils::fs::write_file_atomic;
+use just_texture_packer::utils::hash::pretty_json;
 use just_texture_packer::utils::paths::{is_inside, resolve};
 
 use crate::ffi::{self, Color};
@@ -454,9 +457,91 @@ fn open(state: &mut State, folder: PathBuf) {
             error.clone(),
         );
     }
+    // A folder without a config is offered one. The dialog waits for the user and eats
+    // the frames while it does, so it goes before anything is scheduled: a pack timer
+    // registered ahead of it would be lost inside it.
+    let no_config = !workspace.config_path.is_file();
     state.model.workspace = Some(workspace);
     state.tree = Tree::default();
-    schedule(state, 0.0);
+    if no_config {
+        state.model.config_offer = true;
+        ffi::after(0.0, offer_starter_config);
+    } else {
+        schedule(state, 0.0);
+    }
+    refresh(state);
+}
+
+/// Offers to create the starter config for the folder that opened without one, and
+/// starts the preview of whatever the folder ends up with.
+fn offer_starter_config() {
+    let Some((window, path)) = with(|state| {
+        let offered = state.model.config_offer;
+        state.model.config_offer = false;
+        state
+            .model
+            .workspace
+            .as_ref()
+            .map(|workspace| (state.ui.window, workspace.config_path.clone()))
+            .filter(|_| offered)
+    }) else {
+        return;
+    };
+    let answer = if path.is_file() {
+        // It came into being meanwhile; the defaults it brings still want a pack.
+        raven::R_MESSAGE_RESULT_NO
+    } else {
+        let folder = path
+            .parent()
+            .and_then(Path::file_name)
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| path.display().to_string());
+        let (title, text) = (
+            raven::cstr("No packer config"),
+            raven::cstr(&format!(
+                "{folder} has no packer config file. Create one with the defaults?"
+            )),
+        );
+        unsafe {
+            raven::Rmessage_box(
+                window,
+                title.as_ptr(),
+                text.as_ptr(),
+                raven::R_MESSAGE_YES_NO,
+            )
+        }
+    };
+    with(|state| {
+        if answer == raven::R_MESSAGE_RESULT_YES {
+            create_starter_config(state);
+        } else {
+            schedule(state, 0.0);
+            refresh(state);
+        }
+    });
+}
+
+/// Writes the starter config and opens the folder on it again.
+fn create_starter_config(state: &mut State) {
+    let Some(workspace) = state.model.workspace.as_ref() else {
+        return;
+    };
+    let (path, root) = (workspace.config_path.clone(), workspace.root.clone());
+    let starter = format!("{}\n", pretty_json(&starter_config_value())).into_bytes();
+    match write_file_atomic(&path, &starter) {
+        Ok(()) => {
+            state.model.workspace = Some(Workspace::open(&root));
+            state.model.say(
+                StatusKind::Info,
+                format!("Created {}", file_name(&path)),
+                "",
+            );
+            schedule(state, 0.0);
+        }
+        Err(error) => state
+            .model
+            .say(StatusKind::Error, "Cannot create the config", error.message),
+    }
     refresh(state);
 }
 
@@ -669,9 +754,15 @@ pub fn add_list_item(path: &'static [&'static str]) {
     });
 }
 
-/// The config changed: the preview follows once the change has settled.
+/// The config changed: the preview follows once the change has settled, and the file is
+/// written as it is now, so `jtp pack` always sees what the window shows.
 fn changed(state: &mut State) {
     schedule(state, PREVIEW_DELAY);
+    if let Some(Err(error)) = state.model.workspace.as_mut().map(Workspace::save) {
+        state
+            .model
+            .say(StatusKind::Error, "Cannot save the config", error);
+    }
     refresh(state);
 }
 

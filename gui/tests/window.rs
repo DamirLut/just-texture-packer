@@ -3,6 +3,7 @@
 //! leaves.
 
 use std::ffi::c_char;
+use std::ffi::c_void;
 use std::os::raw::c_int;
 use std::path::{Path, PathBuf};
 use std::ptr;
@@ -104,9 +105,14 @@ fn main() {
         Some(true)
     );
 
-    // A folder dropped anywhere in the window opens it and shows its atlas.
+    // A folder dropped anywhere in the window opens it and shows its atlas. It has no
+    // config: the window offers to create one, and Enter takes Yes.
+    arm_dialog_answer(&session);
     assert_eq!(drop(&session, &[&fixture.game], [600.0, 400.0]), 1);
     assert!(session.settle(SETTLE), "the first pack did not finish");
+    let starter = std::fs::read_to_string(fixture.game.join(CONFIG_CANDIDATES[0]))
+        .expect("the offered config was created");
+    assert!(starter.contains(r#""output""#), "{starter}");
     picture(&session, "01-opened");
     let root = opened(|workspace| std::fs::canonicalize(&workspace.root).expect("the folder"));
     assert_eq!(root, fixture.game.canonicalize().expect("the folder"));
@@ -129,6 +135,20 @@ fn main() {
         session.settle(SETTLE),
         "the pack with the threshold did not finish"
     );
+    // The edit is in the file already: every change is saved as it happens.
+    let config = std::fs::read_to_string(fixture.game.join(CONFIG_CANDIDATES[0]))
+        .expect("the config auto-saved");
+    assert!(config.contains(r#""threshold": 100"#), "{config}");
+    // Saving by hand says so, whether anything changed or not.
+    let primary: u32 = if cfg!(target_os = "macos") {
+        raven::R_MOD_SUPER as u32
+    } else {
+        raven::R_MOD_CTRL as u32
+    };
+    unsafe { raven::Rwindow_inject_key(session.window(), raven::R_KEY_S, 1, primary) };
+    unsafe { raven::Rwindow_inject_key(session.window(), raven::R_KEY_S, 0, primary) };
+    session.frame();
+    assert_eq!(status().1, format!("Saved {}", CONFIG_CANDIDATES[0]));
 
     // Pointing at a sprite shows which one it is; a trimmed one, its geometry too.
     let (trimmed, plain) = packed(|packed| {
@@ -315,21 +335,46 @@ fn main() {
     assert!(!config.contains("inputs"), "{config}");
     let written = packed(|packed| packed.generated.clone()).expect("a pack");
     for file in &written {
-        assert!(fixture.game.join(file).is_file(), "{file} was not written");
+        // The names in `generated` are the output folder's own: the starter config
+        // writes into `atlas/`.
+        assert!(
+            fixture.game.join("atlas").join(file).is_file(),
+            "{file} was not written"
+        );
     }
     assert!(
-        written.iter().any(|file| file == "atlas.json"),
+        written.iter().any(|file| file.ends_with("atlas.json")),
         "{written:?}"
     );
     assert!(!opened(Workspace::is_dirty));
     assert_eq!(
         status().1,
-        format!("Packed 19 frame(s) → {}", fixture.game.display())
+        format!(
+            "Packed 19 frame(s) → {}",
+            fixture.game.join("atlas").display()
+        )
     );
 
     unsafe { raven::Rwindow_close(session.window()) };
     unsafe { raven::Rshutdown() };
     eprintln!("window: ok");
+}
+
+/// Arms the next dialog of the window: every tick Enter is pressed into it, which takes
+/// the main button (Yes), until the dialog has taken it and the timer goes away.
+fn arm_dialog_answer(session: &Session) {
+    unsafe extern "C" fn yes(timer: Rid, user_data: *mut c_void) {
+        let window = user_data as Rid;
+        if unsafe { raven::Rwindow_has_dialog(window) } == 0 {
+            return; // no dialog yet: the next tick asks again
+        }
+        unsafe {
+            raven::Rwindow_inject_key(window, raven::R_KEY_ENTER, 1, 0);
+            raven::Rwindow_inject_key(window, raven::R_KEY_ENTER, 0, 0);
+            raven::Rtimer_destroy(timer);
+        }
+    }
+    unsafe { raven::Rtimer_create(0.1, 1, Some(yes), session.window() as usize as *mut c_void) };
 }
 
 /// What the window answers to things dropped at a point of it.

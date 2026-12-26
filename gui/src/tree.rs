@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use just_texture_packer::config::load::CONFIG_CANDIDATES;
 use raven::Rid;
 
 use crate::ffi;
@@ -100,8 +101,9 @@ impl Tree {
         let mut files = Vec::new();
         for entry in read.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
-            // Hidden entries are never packed, so they are not listed either.
-            if name.starts_with('.') {
+            // Hidden entries are never packed, so they are not listed either; neither is
+            // the config file, which lives in the form of the window.
+            if name.starts_with('.') || CONFIG_CANDIDATES.contains(&name.as_str()) {
                 continue;
             }
             let child_rel = if rel.is_empty() {
