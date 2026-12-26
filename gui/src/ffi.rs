@@ -377,6 +377,11 @@ pub fn pick_files(window: Rid, title: &str, directory: &Path, patterns: &str) ->
     paths
 }
 
+pub fn copy_to_clipboard(text: &str) {
+    let text = raven::cstr(text);
+    unsafe { raven::Rclipboard_set_text(text.as_ptr()) };
+}
+
 pub fn set_switcher(switcher: Rid, index: usize) {
     unsafe { raven::Rswitcher_set_index(switcher, index as c_int) };
 }

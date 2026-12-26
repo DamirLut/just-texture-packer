@@ -23,7 +23,6 @@ const WINDOW_XML: &str = r#"
             <Button Text="Open folder…" Style="Flat" OnClicked="workspace.open" Tooltip="Open a folder as the workspace ({primary}+O)"/>
             <Label Name="workspace.label" Text="No folder open" Slot.VAlign="Center" Opacity="0.8"/>
             <Spacer Slot.Fill="1"/>
-            <Button Name="inputs.add" Text="Add folder…" Style="Flat" OnClicked="inputs.add" Tooltip="Pack another folder or file next to the open one"/>
             <Button Name="config.save" Text="Save config" Style="Flat" OnClicked="config.save" Tooltip="Write the config file ({primary}+S)"/>
             <Button Name="pack.run" Text="Pack" Style="Primary" MinWidth="84" OnClicked="pack.run" Tooltip="Write the atlas and the manifests ({primary}+Enter)"/>
         </HBox>
@@ -55,16 +54,16 @@ const WINDOW_XML: &str = r#"
                     </HBox>
                     <Custom Name="preview" Slot.Fill="1" Cursor="Crosshair"/>
                 </VBox>
-                <ScrollBox Name="config.scroll" Slot.Fill="2.9">
+                <ScrollBox Name="config.pane" Slot.Fill="2.9">
                     <VBox Name="config.form" Spacing="14" Slot.Padding="10"/>
                 </ScrollBox>
             </Splitter>
         </Switcher>
 
         <HBox Name="statusbar" Spacing="10" Slot.Padding="10,6">
-            <Label Name="status.kind" Slot.VAlign="Center" Opacity="0.6"/>
-            <Label Name="status.message" Slot.VAlign="Center" Slot.Fill="1"/>
-            <Label Name="status.details" Slot.VAlign="Center" Opacity="0.55"/>
+            <Label Name="status.kind" Slot.VAlign="Center" Opacity="0.6" Tooltip="Click to copy"/>
+            <Label Name="status.message" Slot.VAlign="Center" Slot.Fill="1" Tooltip="Click to copy the message and its details"/>
+            <Label Name="status.details" Slot.VAlign="Center" Opacity="0.55" Tooltip="Click to copy the message and its details"/>
         </HBox>
     </VBox>
 </Window>"#;

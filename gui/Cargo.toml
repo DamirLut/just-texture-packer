@@ -26,6 +26,5 @@ harness = false
 
 [dependencies]
 just-texture-packer = { path = ".." }
-pathdiff = "0.2"
 raven = { package = "raven-gui", git = "https://github.com/oscar-soirey/Raven", tag = "v0.3.1" }
 serde_json = "1"

@@ -1,27 +1,25 @@
-//! The tree on the left: the open folder, then every extra input, file by file.
+//! The tree on the left: the open folder, folder by folder and file by file.
 
 use std::path::Path;
 
 use raven::Rid;
 
-use just_texture_packer::core::pipeline::PackedSource;
-
 use crate::ffi;
 use crate::model::Model;
 
-/// A row that stands for a file.
+/// A row of the tree.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub item: Rid,
-    pub input: usize,
-    /// The file inside its input.
+    /// The path inside the open folder; a folder row has the path of the folder.
     pub rel: String,
+    pub is_dir: bool,
 }
 
 #[derive(Default)]
 pub struct Tree {
-    /// The roots the rows were made for; another set makes them anew.
-    roots: Vec<(std::path::PathBuf, String)>,
+    /// The folder the rows were made for; another one makes them anew.
+    folder: Option<std::path::PathBuf>,
     pub entries: Vec<Entry>,
 }
 
@@ -31,106 +29,125 @@ impl Tree {
         let Some(workspace) = &model.workspace else {
             return;
         };
-        let roots = workspace.tree_roots();
-        if roots != self.roots {
+        if self.folder.as_deref() != Some(workspace.root.as_path()) {
             self.entries.clear();
             ffi::tree_clear(tree);
-            let folder = ffi::icon("folder");
-            for (input, (path, _)) in roots.iter().enumerate() {
-                let name = file_name(path);
-                let item = ffi::tree_add(tree, raven::R_INVALID_ID, &name);
-                ffi::tree_icon(item, folder);
-                if path.is_dir() {
-                    self.folder(tree, item, input, path, "", 0);
-                    ffi::tree_expand(item);
-                } else {
-                    self.entries.push(Entry {
-                        item,
-                        input,
-                        rel: name,
-                    });
-                }
-            }
-            self.roots = roots;
+            let folder_icon = ffi::icon("folder");
+            let item = ffi::tree_add(tree, raven::R_INVALID_ID, &file_name(&workspace.root));
+            ffi::tree_icon(item, folder_icon);
+            self.entries.push(Entry {
+                item,
+                rel: String::new(),
+                is_dir: true,
+            });
+            self.folder(tree, item, &workspace.root, "", 0);
+            ffi::tree_expand(item);
+            self.folder = Some(workspace.root.clone());
         }
 
         // A file the pack does not use is dimmed: wrong extension, excluded, a leftover.
-        let packed: Vec<(usize, &str)> = workspace
-            .packed
-            .iter()
-            .flat_map(|packed| packed.sources.iter())
-            .map(|source| (source.input, source.rel.as_str()))
-            .collect();
         let color = ffi::theme_color(raven::R_COLOR_TEXT).with_alpha(0.42);
         for entry in &self.entries {
-            let used = packed.contains(&(entry.input, entry.rel.as_str()));
+            let used = entry.is_dir
+                || model
+                    .workspace
+                    .as_ref()
+                    .and_then(|workspace| workspace.packed.as_ref())
+                    .is_some_and(|packed| packed.sources.iter().any(|rel| rel == &entry.rel));
             ffi::tree_color(entry.item, (!used).then_some(color));
         }
     }
 
-    /// The open folder and every extra input.
-    pub fn roots(&self) -> usize {
-        self.roots.len()
+    /// The folder a drop lands in: the row under the pointer, or the open folder itself.
+    pub fn folder_at(&self, tree: Rid, at: [f32; 2]) -> String {
+        let [x, y, width, height] = ffi::widget_rect(tree);
+        if at[0] < x || at[0] >= x + width || at[1] < y || at[1] >= y + height {
+            return String::new();
+        }
+        let item = unsafe { raven::Rtree_view_get_item_at(tree, at[0] - x, at[1] - y) };
+        match self.entries.iter().find(|entry| entry.item == item) {
+            Some(Entry {
+                rel, is_dir: true, ..
+            }) => rel.clone(),
+            Some(Entry { rel, .. }) => rel
+                .rsplit_once('/')
+                .map_or(String::new(), |(dir, _)| dir.to_string()),
+            None => String::new(),
+        }
     }
 
-    pub fn source(&self, item: Rid) -> Option<PackedSource> {
+    /// The file a row stands for.
+    pub fn selected(&self, item: Rid) -> Option<String> {
         self.entries
             .iter()
-            .find(|entry| entry.item == item)
-            .map(|entry| PackedSource {
-                input: entry.input,
-                rel: entry.rel.clone(),
-            })
+            .find(|entry| entry.item == item && !entry.is_dir)
+            .map(|entry| entry.rel.clone())
     }
 
-    fn folder(
-        &mut self,
-        tree: Rid,
-        parent: Rid,
-        input: usize,
-        path: &Path,
-        prefix: &str,
-        depth: usize,
-    ) {
-        let mut folders = Vec::new();
-        let mut files = Vec::new();
+    /// The row of a folder, for a test that drops onto it.
+    pub fn folder_row(&self, rel: &str) -> Option<Rid> {
+        self.entries
+            .iter()
+            .find(|entry| entry.is_dir && entry.rel == rel)
+            .map(|entry| entry.item)
+    }
+
+    fn folder(&mut self, tree: Rid, item: Rid, path: &Path, rel: &str, depth: usize) {
         let Ok(read) = std::fs::read_dir(path) else {
             return;
         };
+        let mut folders = Vec::new();
+        let mut files = Vec::new();
         for entry in read.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
             // Hidden entries are never packed, so they are not listed either.
             if name.starts_with('.') {
                 continue;
             }
-            let rel = if prefix.is_empty() {
+            let child_rel = if rel.is_empty() {
                 name.clone()
             } else {
-                format!("{prefix}/{name}")
+                format!("{rel}/{name}")
             };
             if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-                folders.push((name, entry.path(), rel));
+                folders.push((name, entry.path(), child_rel));
             } else {
-                files.push((name, entry.path(), rel));
+                files.push((name, entry.path(), child_rel));
             }
         }
         folders.sort_by_key(|(name, _, _)| name.to_lowercase());
         files.sort_by_key(|(name, _, _)| name.to_lowercase());
 
-        let icon = ffi::icon("folder");
-        for (name, path, rel) in folders {
-            let item = ffi::tree_add(tree, parent, &name);
-            ffi::tree_icon(item, icon);
+        let folder_icon = ffi::icon("folder");
+        for (name, child_path, child_rel) in folders {
+            let child = ffi::tree_add(tree, item, &name);
+            ffi::tree_icon(child, folder_icon);
+            self.entries.push(Entry {
+                item: child,
+                rel: child_rel.clone(),
+                is_dir: true,
+            });
             // One level open: the shape of the folder shows at a glance.
             if depth == 0 {
-                ffi::tree_expand(item);
+                ffi::tree_expand(child);
             }
-            self.folder(tree, item, input, &path, &rel, depth + 1);
+            self.folder(tree, child, &child_path, &child_rel, depth + 1);
         }
-        for (name, path, rel) in files {
-            let item = ffi::tree_add(tree, parent, &name);
-            ffi::tree_icon(item, image_or_file(&path));
-            self.entries.push(Entry { item, input, rel });
+        let image_icon = ffi::icon("image");
+        let other_icon = ffi::icon("file");
+        for (name, child_path, child_rel) in files {
+            let child = ffi::tree_add(tree, item, &name);
+            let image = child_path.extension().is_some_and(|extension| {
+                ["png", "jpg", "jpeg", "webp", "gif"]
+                    .iter()
+                    .any(|known| extension.eq_ignore_ascii_case(known))
+            });
+            ffi::tree_icon(child, if image { image_icon } else { other_icon });
+            self.entries.push(Entry {
+                item: child,
+                rel: child_rel,
+                is_dir: false,
+            });
         }
     }
 }
@@ -139,13 +156,4 @@ fn file_name(path: &Path) -> String {
     path.file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| path.to_string_lossy().into_owned())
-}
-
-fn image_or_file(path: &Path) -> Rid {
-    let image = path.extension().is_some_and(|ext| {
-        ["png", "jpg", "jpeg", "webp", "gif"]
-            .iter()
-            .any(|known| ext.eq_ignore_ascii_case(known))
-    });
-    ffi::icon(if image { "image" } else { "file" })
 }

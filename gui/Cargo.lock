@@ -245,7 +245,6 @@ name = "just-texture-packer-gui"
 version = "0.1.0"
 dependencies = [
  "just-texture-packer",
- "pathdiff",
  "raven-gui",
  "serde_json",
 ]

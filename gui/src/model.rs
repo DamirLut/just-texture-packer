@@ -12,11 +12,11 @@ use just_texture_packer::config::validate::validate_config;
 use just_texture_packer::core::errors::JtpError;
 use just_texture_packer::core::logger::SilentLogger;
 use just_texture_packer::core::pipeline::{
-    PackReport, Packed, PackedSource, PipelineOptions, RunFlags, pack, run_pipeline,
+    PackReport, Packed, PipelineOptions, RunFlags, pack, run_pipeline,
 };
 use just_texture_packer::utils::fs::write_file_atomic;
 use just_texture_packer::utils::hash::pretty_json;
-use just_texture_packer::utils::paths::{is_inside, resolve, resolve_from};
+use just_texture_packer::utils::paths::resolve;
 
 use crate::preview::AtlasView;
 
@@ -28,6 +28,8 @@ pub struct Model {
     pub view: AtlasView,
     pub job: Job,
     pub status: Status,
+    /// What just landed on the window; the next result says it, once.
+    pub note: Option<String>,
 }
 
 impl Default for Model {
@@ -37,6 +39,7 @@ impl Default for Model {
             view: AtlasView::default(),
             job: Job::default(),
             status: Status::hint("Drop a folder or image files anywhere in this window"),
+            note: None,
         }
     }
 }
@@ -75,8 +78,8 @@ pub struct Workspace {
     pub config_error: Option<String>,
     pub packed: Option<Packed>,
     pub pack_error: Option<JtpError>,
-    /// File selected in the tree.
-    pub selected: Option<PackedSource>,
+    /// File selected in the tree, as its path inside the folder.
+    pub selected: Option<String>,
 }
 
 impl Workspace {
@@ -192,33 +195,6 @@ impl Workspace {
         })
     }
 
-    /// The roots of the tree: the open folder, then every input with its entry in the config.
-    pub fn tree_roots(&self) -> Vec<(PathBuf, String)> {
-        let mut roots = vec![(self.root.clone(), String::new())];
-        roots.extend(self.inputs().into_iter().map(|entry| {
-            let path = resolve_from(&self.base_dir, Path::new(&entry));
-            (path, entry)
-        }));
-        roots
-    }
-
-    pub fn add_input(&mut self, path: &Path) -> InputOutcome {
-        let path = resolve(path);
-        if path == self.root || is_inside(&self.root, &path) {
-            return InputOutcome::Inside;
-        }
-        let mut inputs = self.inputs();
-        if inputs
-            .iter()
-            .any(|entry| resolve_from(&self.base_dir, Path::new(entry)) == path)
-        {
-            return InputOutcome::Known;
-        }
-        inputs.push(entry_for(&self.base_dir, &path));
-        self.set_list(&["inputs"], &inputs);
-        InputOutcome::Added
-    }
-
     /// An option of the pixi manifest, which is written from the first option on.
     pub fn set_pixi(&mut self, key: &str, value: Value) {
         let mut spec = self
@@ -256,24 +232,19 @@ impl Workspace {
         Ok(())
     }
 
-    /// The frames a file of an input puts on the atlas: its sprite, or the animation a
-    /// numbered file belongs to.
-    pub fn frames_of(&self, source: &PackedSource) -> Vec<usize> {
+    /// The frames a file puts on the atlas: its sprite, or the animation a numbered
+    /// file belongs to.
+    pub fn frames_of(&self, rel: &str) -> Vec<usize> {
         let Some(packed) = &self.packed else {
             return Vec::new();
         };
-        let stem = source
-            .rel
-            .rsplit_once('.')
-            .map_or(source.rel.as_str(), |(stem, _)| stem);
+        let stem = rel.rsplit_once('.').map_or(rel, |(stem, _)| stem);
         packed
             .frames
             .iter()
             .enumerate()
             .filter(|(_, frame)| {
-                frame.input == source.input
-                    && (frame.source == source.rel
-                        || (frame.animation.is_some() && numbered(stem, &frame.source)))
+                frame.source == rel || (frame.animation.is_some() && numbered(stem, &frame.source))
             })
             .map(|(index, _)| index)
             .collect()
@@ -287,14 +258,6 @@ fn numbered(stem: &str, shared: &str) -> bool {
         let digits = rest.strip_prefix(['-', '_', ' ', '.']).unwrap_or(rest);
         !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
     })
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum InputOutcome {
-    Added,
-    /// Already part of the open folder.
-    Inside,
-    Known,
 }
 
 fn read_config(path: &Path) -> (Map<String, Value>, Option<String>) {
@@ -383,16 +346,6 @@ fn json_strings(items: &[String]) -> Value {
             .map(|item| Value::String(item.clone()))
             .collect(),
     )
-}
-
-/// How the config names a path: relative to the config file when it can.
-fn entry_for(base_dir: &Path, path: &Path) -> String {
-    match pathdiff::diff_paths(path, base_dir) {
-        Some(relative) => relative
-            .to_string_lossy()
-            .replace(std::path::MAIN_SEPARATOR, "/"),
-        None => path.to_string_lossy().into_owned(),
-    }
 }
 
 /// What a background run of the packer is for.

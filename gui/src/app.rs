@@ -13,14 +13,12 @@ use raven::Rid;
 use serde_json::Value;
 
 use just_texture_packer::core::pipeline::Packed;
-use just_texture_packer::utils::paths::resolve;
+use just_texture_packer::utils::paths::{is_inside, resolve};
 
 use crate::ffi::{self, Color};
 use crate::form::Form;
 use crate::layout;
-use crate::model::{
-    InputOutcome, Job, Model, PREVIEW_DELAY, StatusKind, Task, TaskResult, Workspace,
-};
+use crate::model::{Job, Model, PREVIEW_DELAY, StatusKind, Task, TaskResult, Workspace};
 use crate::preview::AtlasView;
 use crate::tree::Tree;
 
@@ -275,7 +273,7 @@ fn wire(ui: &'static Ui) {
     ffi::remember_never(ui.tree);
     ffi::on_drop(ui.window, |drop| {
         if !drop.paths.is_empty() {
-            handle(|state| dropped(state, &drop.paths));
+            handle(|state| dropped(state, &drop.paths, [drop.x, drop.y]));
         }
         drop.inside
     });
@@ -311,7 +309,7 @@ fn wire(ui: &'static Ui) {
     });
     ffi::on_tree_selection(ui.tree, |item| {
         handle(|state| {
-            let selected = state.tree.source(item);
+            let selected = state.tree.selected(item);
             if let Some(workspace) = &mut state.model.workspace {
                 workspace.selected = selected;
             }
@@ -325,7 +323,6 @@ fn wire(ui: &'static Ui) {
         })
     });
     raven::action_bind("workspace.open", |_, _| choose_folder());
-    raven::action_bind("inputs.add", |_, _| add_input_folder());
     raven::action_bind("config.save", |_, _| {
         handle(|state| {
             let _ = save_config(state);
@@ -343,6 +340,29 @@ fn wire(ui: &'static Ui) {
     raven::action_bind("preview.fit", |_, _| {
         handle(|state| zoom_view(state, Zoom::Fit))
     });
+
+    // A click on what is said at the bottom puts it on the clipboard.
+    for label in [ui.status_kind, ui.status_message, ui.status_details] {
+        ffi::on_event(label, |event| {
+            if event.type_ == raven::R_EVENT_MOUSE_UP {
+                handle(copy_status);
+            }
+            false
+        });
+    }
+}
+
+fn copy_status(state: &mut State) {
+    let status = &state.model.status;
+    if status.message.is_empty() {
+        return;
+    }
+    let mut text = status.message.clone();
+    if !status.details.is_empty() {
+        text.push('\n');
+        text.push_str(&status.details);
+    }
+    ffi::copy_to_clipboard(&text);
 }
 
 // ---------------------------------------------------------------------------
@@ -466,84 +486,111 @@ fn save_config(state: &mut State) -> Result<(), String> {
 }
 
 // ---------------------------------------------------------------------------
-//  Extra inputs
+//  What lands on the window
 // ---------------------------------------------------------------------------
 
-fn dropped(state: &mut State, paths: &[String]) {
+fn dropped(state: &mut State, paths: &[String], at: [f32; 2]) {
     let paths: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
     let Some(first) = paths.first().cloned() else {
         return;
     };
-    // A folder dropped on the welcome screen is the workspace itself; files bring their own folder.
+    // Without a workspace a lone folder becomes it; files open the folder they are in.
     if state.model.workspace.is_none() {
         let folder = if paths.len() == 1 && first.is_dir() {
-            first
+            first.clone()
         } else {
             first
                 .parent()
                 .map(Path::to_path_buf)
-                .unwrap_or(first.clone())
+                .unwrap_or_else(|| first.clone())
         };
         open(state, folder);
     }
+    let Some(workspace) = state.model.workspace.as_ref() else {
+        return; // the folder was refused
+    };
+    let root = workspace.root.clone();
+    // Where the drop lands: a folder of the tree under the pointer, else the folder itself.
+    let target = state.tree.folder_at(state.ui.tree, at);
+    let mut copied = 0usize;
+    let mut names = Vec::new();
     let mut notes = Vec::new();
     for path in &paths {
-        add_input(state, path, &mut notes);
+        let name = file_name(path);
+        if path == &root || is_inside(&root, path) {
+            continue; // already part of the open folder
+        }
+        match copy_into(&root, &target, path) {
+            Ok(count) => {
+                copied += count;
+                names.push(name);
+            }
+            Err(note) => notes.push(note),
+        }
+    }
+    if copied > 0 {
+        // The tree and the preview follow what landed.
+        state.tree = Tree::default();
+        if let Some(workspace) = &mut state.model.workspace {
+            workspace.selected = None;
+        }
+        let place = if target.is_empty() {
+            "the folder".to_string()
+        } else {
+            target
+        };
+        let what = if names.len() == 1 {
+            names[0].clone()
+        } else {
+            format!("{} item(s)", names.len())
+        };
+        notes.insert(0, format!("Copied {what} into {place} · {copied} file(s)"));
     }
     if !notes.is_empty() {
-        state.model.say(StatusKind::Warning, notes.join(" · "), "");
+        // What landed is said with the result of the pack it starts.
+        state.model.note = Some(notes.join(" · "));
     }
     schedule(state, 0.0);
     refresh(state);
 }
 
-fn add_input(state: &mut State, path: &Path, notes: &mut Vec<String>) {
+/// Copies a dropped folder or file into `target` inside the open folder. Folders merge,
+/// files overwrite, hidden entries stay out; the number of files copied comes back.
+fn copy_into(root: &Path, target: &str, path: &Path) -> Result<usize, String> {
     let name = file_name(path);
-    if !path.is_dir() && !is_image(path) {
-        notes.push(format!("{name} is not an image"));
-        return;
-    }
-    let added = state
-        .model
-        .workspace
-        .as_mut()
-        .map(|workspace| workspace.add_input(path))
-        == Some(InputOutcome::Added);
-    if added {
-        state.model.say(
-            StatusKind::Info,
-            format!("Added {name} to the inputs"),
-            "Save config and Pack write it into the config",
-        );
-    }
-}
-
-pub fn add_input_folder() {
-    let (window, start) = with(|state| (state.ui.window, start_folder(state)));
-    if let Some(folder) = ffi::pick_folder(window, "Add a folder", &start) {
-        handle(|state| {
-            let mut notes = Vec::new();
-            add_input(state, &folder, &mut notes);
-            changed(state);
-        });
-    }
-}
-
-pub fn add_input_files() {
-    let (window, start) = with(|state| (state.ui.window, start_folder(state)));
-    let files = ffi::pick_files(
-        window,
-        "Add image files",
-        &start,
-        "*.png;*.jpg;*.jpeg;*.webp;*.gif",
-    );
-    handle(|state| {
-        let mut notes = Vec::new();
-        for file in &files {
-            add_input(state, file, &mut notes);
+    let inside = if target.is_empty() {
+        name.clone()
+    } else {
+        format!("{target}/{name}")
+    };
+    let dest = root.join(&inside);
+    if path.is_dir() {
+        if dest.is_file() {
+            return Err(format!("{inside} is a file already"));
         }
-        changed(state);
-    });
+        if is_inside(path, &dest) {
+            return Err(format!("cannot copy {name} into itself"));
+        }
+        std::fs::create_dir_all(&dest)
+            .map_err(|error| format!("Cannot create {inside}: {error}"))?;
+        let read = std::fs::read_dir(path)
+            .map_err(|error| format!("Cannot read {}: {error}", path.display()))?;
+        let mut count = 0;
+        for entry in read.flatten() {
+            let child = entry.file_name().to_string_lossy().into_owned();
+            if child.starts_with('.') {
+                continue;
+            }
+            count += copy_into(root, &inside, &entry.path())?;
+        }
+        Ok(count)
+    } else {
+        if !is_image(path) {
+            return Err(format!("{name} is not an image"));
+        }
+        std::fs::copy(path, &dest).map_err(|error| format!("Cannot copy {name}: {error}"))?;
+        Ok(1)
+    }
 }
 
 fn is_image(path: &Path) -> bool {
@@ -676,9 +723,13 @@ fn start(state: &mut State, task: Task) {
             .and_then(|workspace| workspace.config.as_ref().err())
             .and_then(|issues| issues.first())
         {
+            let mut details = issue.clone();
+            if let Some(note) = state.model.note.take() {
+                details = format!("{note} · {issue}");
+            }
             state
                 .model
-                .say(StatusKind::Error, "Invalid configuration", issue.clone());
+                .say(StatusKind::Error, "Invalid configuration", details);
         }
         return;
     };
@@ -697,6 +748,7 @@ fn start(state: &mut State, task: Task) {
 
 fn finished(state: &mut State, generation: u64, task: Task, result: TaskResult) {
     state.model.job.running = None;
+    let note = state.model.note.take();
     if generation == state.model.job.generation {
         match result {
             TaskResult::Preview { packed, elapsed } => show_preview(state, *packed, elapsed),
@@ -729,6 +781,14 @@ fn finished(state: &mut State, generation: u64, task: Task, result: TaskResult) 
                 state.model.say(StatusKind::Error, error.message, hint);
             }
         }
+    }
+    if let Some(note) = note {
+        let status = &mut state.model.status;
+        status.details = if status.details.is_empty() {
+            note
+        } else {
+            format!("{note} · {}", status.details)
+        };
     }
     if let Some(next) = state.model.job.wanted {
         start(state, next);
@@ -782,6 +842,7 @@ fn show(state: &mut State) {
         model,
         form,
         tree,
+        ..
     } = state;
     let status = model.status.clone();
     ffi::set_switcher(ui.views, usize::from(model.workspace.is_some()));
@@ -883,8 +944,8 @@ fn preview_parts<'a>(
     let packed = workspace.packed.as_ref();
     let selected = workspace
         .selected
-        .as_ref()
-        .map(|source| workspace.frames_of(source))
+        .as_deref()
+        .map(|rel| workspace.frames_of(rel))
         .unwrap_or_default();
     let note = match (packed, &workspace.pack_error, &job.running) {
         (Some(_), _, _) => Vec::new(),

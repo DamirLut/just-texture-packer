@@ -322,12 +322,6 @@ struct ListSpec {
 
 const LISTS: &[ListSpec] = &[
     ListSpec {
-        path: &["inputs"],
-        label: "Extra inputs",
-        help: "Folders and files packed next to the open folder, named as they are written here. Drop them on the window or add them below.",
-        placeholder: "path to a folder or a file",
-    },
-    ListSpec {
         path: &["include"],
         label: "Include",
         help: "Globs of the files that are packed, relative to every input folder.",
@@ -369,24 +363,22 @@ pub struct Form {
 impl Form {
     pub fn build(parent: Rid) -> Form {
         let mut form = Form::default();
-        for (index, section) in SECTIONS.iter().enumerate() {
-            if index > 0 {
-                ffi::add(parent, ffi::create(raven::R_WIDGET_SEPARATOR));
-            }
-            ffi::add(parent, heading(section.title));
+        for section in SECTIONS {
+            let (expander, body) = fold(section.title);
+            ffi::add(parent, expander);
             for field in section.fields {
-                let bound = form.field(parent, field);
+                let bound = form.field(body, field);
                 form.bound.push(bound);
             }
         }
         for spec in LISTS {
-            ffi::add(parent, ffi::create(raven::R_WIDGET_SEPARATOR));
-            ffi::add(parent, heading(spec.label));
-            ffi::add(parent, note(spec.help, 0.66));
+            let (expander, body) = fold(spec.label);
+            ffi::add(parent, expander);
+            ffi::add(body, note(spec.help, 0.66));
             let rows = ffi::create(raven::R_WIDGET_VBOX);
             ffi::set_spacing(rows, 6.0);
-            ffi::add(parent, rows);
-            ffi::add(parent, list_buttons(spec));
+            ffi::add(body, rows);
+            ffi::add(body, list_buttons(spec));
             form.lists.push(List {
                 spec,
                 rows,
@@ -568,11 +560,15 @@ impl Form {
     }
 }
 
-fn heading(text: &str) -> Rid {
-    let label = ffi::label(text);
-    ffi::set_text_size(label, 13.5);
-    ffi::padding(label, 0.0, 2.0, 0.0, 0.0);
-    label
+/// A section that folds under its bold name; what it holds comes back.
+fn fold(title: &str) -> (Rid, Rid) {
+    let expander = ffi::create(raven::R_WIDGET_EXPANDER);
+    let title = raven::cstr(title);
+    unsafe { raven::Rexpander_set_title(expander, title.as_ptr()) };
+    let body = ffi::create(raven::R_WIDGET_VBOX);
+    ffi::set_spacing(body, 14.0);
+    ffi::add(expander, body);
+    (expander, body)
 }
 
 fn note(text: &str, opacity: f32) -> Rid {
@@ -611,13 +607,8 @@ fn list_buttons(spec: &ListSpec) -> Rid {
     let line = ffi::create(raven::R_WIDGET_HBOX);
     ffi::set_spacing(line, 6.0);
     ffi::padding(line, LABEL_WIDTH - 10.0, 2.0, 0.0, 0.0);
-    if spec.path == ["inputs"] {
-        button(line, "Add folder…", crate::app::add_input_folder);
-        button(line, "Add files…", crate::app::add_input_files);
-    } else {
-        let path = spec.path;
-        button(line, "Add", move || crate::app::add_list_item(path));
-    }
+    let path = spec.path;
+    button(line, "Add", move || crate::app::add_list_item(path));
     line
 }
 
