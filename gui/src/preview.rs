@@ -172,12 +172,20 @@ impl AtlasView {
             if let Some(last) = self.drag
                 && let Some(page) = current_page(packed, self.page)
             {
-                let (zoom, origin) = self.placement(page_size(page));
-                self.zoom = Zoom::Level(zoom);
-                self.pan = [origin[0] + at[0] - last[0], origin[1] + at[1] - last[1]];
-                self.drag = Some(at);
-                // The press turned into a pan: it is no longer a click on a frame.
-                self.pressed = None;
+                // A press that has not left its small neighborhood is still a click:
+                // the page starts to pan only when the pointer travels.
+                let travel = self.pressed.is_some_and(|origin| {
+                    let dx = at[0] - origin[0];
+                    let dy = at[1] - origin[1];
+                    dx * dx + dy * dy >= 9.0
+                });
+                if travel {
+                    let (zoom, origin) = self.placement(page_size(page));
+                    self.zoom = Zoom::Level(zoom);
+                    self.pan = [origin[0] + at[0] - last[0], origin[1] + at[1] - last[1]];
+                    // The press turned into a pan: it is no longer a click on a frame.
+                    self.pressed = None;
+                }
             }
             let hover = self.frame_at(at, packed);
             let changed = hover != self.hover;

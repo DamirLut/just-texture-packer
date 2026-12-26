@@ -239,16 +239,47 @@ impl Workspace {
         Ok(())
     }
 
-    /// The frames a row of the tree puts on the atlas: a file gives its sprite, or the
-    /// animation a numbered file belongs to; a folder gives every frame inside it, the
-    /// root row (the empty path) every frame at all.
-    pub fn frames_of(&self, rel: &str) -> Vec<usize> {
+    /// The frames a row of the tree puts on the atlas: a file gives its own sprite or
+    /// its own frame of an animation — one numbered file is one frame; a folder gives
+    /// every frame inside it, the root row (the empty path) every frame at all.
+    /// `tree_files` are the paths the tree lists, which number a numbered file among
+    /// its siblings.
+    pub fn frames_of(&self, rel: &str, tree_files: &[String]) -> Vec<usize> {
         let Some(packed) = &self.packed else {
             return Vec::new();
         };
         let stem = rel.rsplit_once('.').map_or(rel, |(stem, _)| stem);
-        let of_file = |frame: &PackedFrame| {
-            frame.source == rel || (frame.animation.is_some() && numbered(stem, &frame.source))
+        let own = split_number(stem);
+        // The place of a numbered file among its numbered siblings (sorted) is the
+        // place of its frame inside the animation, however the files number themselves.
+        let rank = own.and_then(|(base, number)| {
+            let mut numbers: Vec<u32> = tree_files
+                .iter()
+                .filter_map(|file| {
+                    let stem = file
+                        .rsplit_once('.')
+                        .map_or(file.as_str(), |(stem, _)| stem);
+                    split_number(stem).and_then(|(file_base, n)| (file_base == base).then_some(n))
+                })
+                .collect();
+            numbers.sort_unstable();
+            numbers.iter().position(|&candidate| candidate == number)
+        });
+        let of_file = |frame: &PackedFrame| -> bool {
+            if frame.source == rel {
+                return true;
+            }
+            let (Some((file_base, _)), Some(rank)) = (own, rank) else {
+                return false;
+            };
+            let Some((frame_base, _)) = split_number(&frame.name) else {
+                return false;
+            };
+            frame_base == file_base
+                && frame
+                    .animation
+                    .as_ref()
+                    .is_some_and(|animation| animation.index == rank)
         };
         // A path no frame answers to is a folder: everything whose file lies under it
         // goes, and the empty path of the root row takes the lot.
@@ -277,13 +308,20 @@ impl Workspace {
     }
 }
 
-/// Whether a file is a frame of the animation whose frames share `shared`: that path,
-/// then a separator at most and the number of the frame.
-fn numbered(stem: &str, shared: &str) -> bool {
-    stem.strip_prefix(shared).is_some_and(|rest| {
-        let digits = rest.strip_prefix(['-', '_', ' ', '.']).unwrap_or(rest);
-        !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
-    })
+/// Splits a path stem into everything before its trailing number and that number:
+/// `sprites/item_001` → `("sprites/item_", 1)`; `None` when there is no number.
+fn split_number(stem: &str) -> Option<(&str, u32)> {
+    let digits_at = stem
+        .char_indices()
+        .rev()
+        .find(|(_, ch)| !ch.is_ascii_digit())
+        .map(|(index, _)| index + 1)
+        .unwrap_or(0);
+    let (base, digits) = stem.split_at(digits_at);
+    if digits.is_empty() {
+        return None;
+    }
+    digits.parse::<u32>().ok().map(|number| (base, number))
 }
 
 fn read_config(path: &Path) -> (Map<String, Value>, Option<String>) {

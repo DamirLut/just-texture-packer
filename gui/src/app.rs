@@ -331,7 +331,8 @@ fn wire(ui: &'static Ui) {
                 job,
                 ..
             } = &mut state.model;
-            let (packed, selected, note) = preview_parts(workspace.as_ref(), job);
+            let tree_files = state.tree.files();
+            let (packed, selected, note) = preview_parts(workspace.as_ref(), job, &tree_files);
             // The zoom of a page that fits is known only once the view has its size.
             let zoom = view.zoom_percent(packed);
             view.paint(painter, width, height, packed, &selected, &note);
@@ -1494,6 +1495,7 @@ fn preview_of(workspace: Option<&Workspace>) -> Option<&Packed> {
 fn preview_parts<'a>(
     workspace: Option<&'a Workspace>,
     job: &Job,
+    tree_files: &[String],
 ) -> (Option<&'a Packed>, Vec<usize>, Vec<String>) {
     let Some(workspace) = workspace else {
         return (
@@ -1506,7 +1508,7 @@ fn preview_parts<'a>(
     let selected = workspace
         .selected
         .as_deref()
-        .map(|rel| workspace.frames_of(rel))
+        .map(|rel| workspace.frames_of(rel, tree_files))
         .unwrap_or_default();
     let note = match (packed, &workspace.pack_error, &job.running) {
         (Some(_), _, _) => Vec::new(),

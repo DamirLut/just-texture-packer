@@ -234,11 +234,15 @@ fn main() {
     })
     .expect("a pack")
     .expect("the sprite");
+    let frame_files = tree_files();
     assert_eq!(
         opened(|workspace| {
             (
                 workspace.selected.clone(),
-                workspace.frames_of(workspace.selected.as_ref().expect("a selection")),
+                workspace.frames_of(
+                    workspace.selected.as_ref().expect("a selection"),
+                    &frame_files,
+                ),
             )
         }),
         (Some("hero/tall-a.png".to_string()), vec![tall_a])
@@ -268,10 +272,31 @@ fn main() {
     .expect("a pack");
     picture(&session, "04-selected");
     assert_eq!(animation.len(), 2, "{animation:?}");
+    // A numbered file of the tree is one frame of the animation: its own, not the lot.
+    let own = opened(|workspace| {
+        workspace.frames_of(
+            workspace.selected.as_deref().expect("a selection"),
+            &frame_files,
+        )
+    });
+    assert_eq!(own.len(), 1, "{own:?}");
+    assert_eq!(own, vec![animation[0]], "block_00 is the first frame");
     assert_eq!(
-        opened(|workspace| workspace.frames_of(workspace.selected.as_ref().expect("a selection"))),
-        animation
+        opened(|workspace| workspace.frames_of(
+            workspace.selected.as_deref().expect("a selection"),
+            &frame_files
+        )),
+        own
     );
+    // The other numbered file is the other frame.
+    click_row(&session, tree_view, "ui/block_01.png");
+    let other = opened(|workspace| {
+        workspace.frames_of(
+            workspace.selected.as_deref().expect("a selection"),
+            &frame_files,
+        )
+    });
+    assert_eq!(other, vec![animation[1]], "{other:?}");
 
     // A folder of the tree selects every frame inside it; the root row, all of them.
     let item = inspect(|state| {
@@ -288,7 +313,10 @@ fn main() {
     let (selected, frames) = opened(|workspace| {
         (
             workspace.selected.clone(),
-            workspace.frames_of(workspace.selected.as_deref().unwrap_or_default()),
+            workspace.frames_of(
+                workspace.selected.as_deref().unwrap_or_default(),
+                &frame_files,
+            ),
         )
     });
     assert_eq!(selected.as_deref(), Some("hero"));
@@ -317,7 +345,10 @@ fn main() {
     .expect("the root row");
     click_item(&session, tree_view, item);
     let total = packed(|packed| packed.frames.len()).expect("a pack");
-    assert_eq!(opened(|workspace| workspace.frames_of("").len()), total);
+    assert_eq!(
+        opened(|workspace| workspace.frames_of("", &frame_files).len()),
+        total
+    );
 
     // A folder dropped on the window is copied into the open folder, file by file.
     assert_eq!(drop(&session, &[&fixture.shared], [600.0, 400.0]), 1);
@@ -554,6 +585,11 @@ fn arm_dialog_text(session: &Session, text: &str) {
             session.window() as usize as *mut c_void,
         )
     };
+}
+
+/// The paths of the file rows of the tree, as the frame lookups want them.
+fn tree_files() -> Vec<String> {
+    inspect(|state| state.tree().files()).expect("the window")
 }
 
 /// Selects a row of the tree by its path inside the folder.

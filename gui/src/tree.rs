@@ -76,6 +76,15 @@ impl Tree {
         Some(pointed)
     }
 
+    /// The paths of every file row, for the frame lookups of the model.
+    pub fn files(&self) -> Vec<String> {
+        self.entries
+            .iter()
+            .filter(|entry| !entry.is_dir)
+            .map(|entry| entry.rel.clone())
+            .collect()
+    }
+
     /// The visible row of a path: the row itself, or the nearest folder of its line
     /// that is not inside a folded folder.
     fn visible_row(&self, rel: &str) -> Option<(Rid, String)> {
