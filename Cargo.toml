@@ -24,7 +24,7 @@ png = "0.18"
 regex = { version = "1", default-features = false, features = ["perf", "std", "unicode-gencat", "unicode-perl"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
-walkdir = "2"
+walkdir = "3"
 
 [profile.release]
 opt-level = "z"
