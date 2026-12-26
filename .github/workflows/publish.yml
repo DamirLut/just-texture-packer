@@ -1,0 +1,100 @@
+name: publish
+
+# release-please publishes the release (with a PAT, so this workflow triggers);
+# this workflow builds every target and publishes the artifacts, npm packages and crate.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, target: aarch64-apple-darwin }
+          # x86_64-apple-darwin cross-builds fine on an arm64 mac (universal Xcode toolchain).
+          - { os: macos-latest, target: x86_64-apple-darwin }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { os: windows-11-arm, target: aarch64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - run: cargo build --release --target ${{ matrix.target }}
+      - name: Package
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            (cd "target/${{ matrix.target }}/release" && 7z a "../../../jtp-${{ matrix.target }}.zip" jtp.exe)
+          else
+            tar czf "jtp-${{ matrix.target }}.tar.gz" -C "target/${{ matrix.target }}/release" jtp
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jtp-${{ matrix.target }}
+          path: jtp-*
+          if-no-files-found: error
+
+  release-assets:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          cd dist
+          for f in jtp-*.tar.gz jtp-*.zip; do
+            [ -e "$f" ] || continue
+            sha256sum "$f" > "$f.sha256"
+          done
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+
+  npm:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm provenance
+    env:
+      NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Build packages and smoke-test the wrapper
+        run: node scripts/npm-pack.mjs --dist dist --version "${GITHUB_REF_NAME#v}" --out npm-dist
+      - name: Publish to npm
+        if: env.NODE_AUTH_TOKEN != ''
+        run: node scripts/npm-pack.mjs --dist dist --version "${GITHUB_REF_NAME#v}" --out npm-dist --publish
+
+  crates-io:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_REGISTRIES_CRATES_IO_TOKEN: ${{ secrets.CARGO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo publish
+        if: env.CARGO_REGISTRIES_CRATES_IO_TOKEN != ''
