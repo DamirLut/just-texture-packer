@@ -84,10 +84,10 @@ jobs:
           path: dist
           merge-multiple: true
       - name: Build packages and smoke-test the wrapper
-        run: node scripts/npm-pack.mjs --dist dist --version "${GITHUB_REF_NAME#v}" --out npm-dist
+        run: node scripts/npm-pack.mjs --dist dist --version "${GITHUB_REF_NAME##*-v}" --out npm-dist
       - name: Publish to npm
         if: env.NODE_AUTH_TOKEN != ''
-        run: node scripts/npm-pack.mjs --dist dist --version "${GITHUB_REF_NAME#v}" --out npm-dist --publish
+        run: node scripts/npm-pack.mjs --dist dist --version "${GITHUB_REF_NAME##*-v}" --out npm-dist --publish
 
   crates-io:
     runs-on: ubuntu-latest
