@@ -307,6 +307,7 @@ fn normalize(input: &str, root: &Path) -> String {
     // and a checkout with autocrlf hands the goldens over with \r\n.
     let text = input
         .replace('\r', "")
+        .replace("\\\\", "/")
         .replace('\\', "/")
         .replace(
             real_root
