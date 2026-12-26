@@ -325,14 +325,12 @@ So far the app has been built and run on macOS only.
 ## Development
 
 ```bash
-cargo test          # unit tests + the golden parity corpus (tests/parity/cases)
-cargo fmt
-cargo clippy --all-targets
-
-cargo test --manifest-path gui/Cargo.toml   # drives the GUI window: drops, hover, Pack
-cargo fmt --manifest-path gui/Cargo.toml
-cargo clippy --manifest-path gui/Cargo.toml --all-targets
+make check     # what CI runs: fmt --check, clippy and the tests of both crates
+make test      # the CLI tests: units, pipeline, the parity corpus
+make test-gui  # drives the GUI window: drops, hover, Pack
 ```
+
+`make` alone lists the rest: builds, `run` with `ARGS`, `fetch` of the Raven library, `clean`.
 
 `gui/tests/window.rs` needs a display; where there is none it says so and passes.
 
