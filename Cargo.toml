@@ -4,7 +4,8 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Pack a folder of images into an optimized texture atlas plus engine manifests (PixiJS first)."
-publish = false
+license = "MIT"
+repository = "https://github.com/DamirLut/just-texture-packer"
 
 [lib]
 name = "just_texture_packer"
