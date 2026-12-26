@@ -9,6 +9,10 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         link_clang_runtime();
     }
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        // The prebuilt Raven downloads its own assets over WinHTTP.
+        println!("cargo:rustc-link-lib=winhttp");
+    }
 }
 
 fn check_raven() {
