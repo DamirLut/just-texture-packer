@@ -303,9 +303,14 @@ fn is_png(bytes: &[u8]) -> bool {
 
 fn normalize(input: &str, root: &Path) -> String {
     let real_root = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    // The goldens speak in forward slashes; Windows paths say \ where they say /.
     let text = input
-        .replace(real_root.to_string_lossy().as_ref(), "<ROOT>")
-        .replace(root.to_string_lossy().as_ref(), "<ROOT>");
+        .replace('\\', "/")
+        .replace(
+            real_root.to_string_lossy().replace('\\', "/").as_str(),
+            "<ROOT>",
+        )
+        .replace(root.to_string_lossy().replace('\\', "/").as_str(), "<ROOT>");
     let patterns = &*PATTERNS;
     let text = patterns
         .root_tokens
