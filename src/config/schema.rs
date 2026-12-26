@@ -109,6 +109,8 @@ pub type ManifestSpec = Map<String, Value>;
 pub struct Config {
     pub include: Vec<String>,
     pub exclude: Vec<String>,
+    /// Folders and files packed next to the input folder, each a path relative to the
+    /// config file (or absolute); `include` and `exclude` apply to the folders only.
     pub output: Output,
     pub atlas: AtlasOptions,
     pub crop: CropOptions,
@@ -183,6 +185,24 @@ pub fn default_config() -> Config {
 /// The defaults as config JSON, ready to be merged with a user file.
 pub fn default_config_value() -> Value {
     to_value(&default_config())
+}
+
+/// The starter config `jtp init` writes: the defaults with an output folder next to the
+/// config and a PixiJS manifest.
+pub fn starter_config_value() -> Value {
+    let mut config = to_value(&default_config());
+    let root = config.as_object_mut().expect("config is an object");
+    // Empty lists say nothing: they go in when there is something to put in them.
+    root.remove("concurrency");
+    root.insert(
+        "output".to_string(),
+        json!({ "dir": "./atlas", "name": "atlas" }),
+    );
+    root.insert(
+        "manifests".to_string(),
+        json!([{ "format": "pixi", "version": 8 }]),
+    );
+    config
 }
 
 /// The canonical JSON of a config: schema keys only, the form the input hash is taken over.

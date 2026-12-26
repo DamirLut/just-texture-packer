@@ -63,7 +63,7 @@ pub struct Frame {
     pub animation: Option<String>,
     /// Duration in ms, `0` for still images.
     pub duration: f64,
-    /// Source path relative to the input root.
+    /// Source path relative to the input root; a sequence gives the path its frames share, without the index.
     pub source: String,
 }
 

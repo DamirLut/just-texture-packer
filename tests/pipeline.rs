@@ -13,8 +13,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use image::RgbaImage;
 use just_texture_packer::cli::ui::console::{ConsoleLogger, fake_io};
 use just_texture_packer::cli::ui::summary::print_report;
-use just_texture_packer::core::logger::Logger;
-use just_texture_packer::core::pipeline::{PackReport, PipelineOptions, RunFlags, run_pipeline};
+use just_texture_packer::core::logger::{Logger, SilentLogger};
+use just_texture_packer::core::pipeline::{
+    PackReport, PipelineOptions, RunFlags, pack, run_pipeline,
+};
+use just_texture_packer::core::types::Contents;
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -181,5 +184,57 @@ fn crop_none_warns_and_the_report_goes_to_stderr() {
     );
     assert!(captured.text().contains("info input"));
     assert!(captured.text().contains("info output"));
+    let _ = fs::remove_dir_all(root);
+}
+
+/// A workspace of two sprites in one folder.
+fn pack_workspace() -> (PathBuf, PipelineOptions) {
+    let root = workspace();
+    write_png(&root.join("assets/ui/button.png"), 8, 8);
+    write_png(&root.join("assets/logo.png"), 4, 10);
+    let mut config = just_texture_packer::config::schema::default_config();
+    config.output.dir = "out".to_string();
+    let options = PipelineOptions {
+        root_dir: root.join("assets"),
+        base_dir: root.join("assets"),
+        config,
+        config_path: None,
+    };
+    (root, options)
+}
+
+#[test]
+fn the_in_memory_pack_is_what_run_pipeline_writes() {
+    let (root, options) = pack_workspace();
+    let packed = pack(&options, true, &SilentLogger).expect("pack");
+    let report = run_pipeline(options, RunFlags::default(), &SilentLogger).expect("write");
+
+    let out = root.join("assets/out");
+    assert_eq!(
+        fs::read(out.join("atlas.png")).expect("page"),
+        packed.pages[0].png
+    );
+    let Contents::Text(manifest) = &packed.manifests[0].contents else {
+        panic!("the manifest is text");
+    };
+    assert_eq!(
+        fs::read_to_string(out.join("atlas.json")).expect("manifest"),
+        *manifest
+    );
+    assert_eq!(report.frames, packed.frames.len());
+    assert_eq!(report.pages[0].bytes, packed.pages[0].png.len());
+    assert_eq!(
+        packed.sources,
+        ["logo.png", "ui/button.png"],
+        "the paths of every packed file"
+    );
+    assert_eq!(
+        packed
+            .frames
+            .iter()
+            .map(|frame| frame.name.as_str())
+            .collect::<Vec<_>>(),
+        ["logo", "ui/button"]
+    );
     let _ = fs::remove_dir_all(root);
 }

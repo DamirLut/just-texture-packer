@@ -18,3 +18,6 @@ out
 
 # Finder (MacOS) folder config
 .DS_Store
+
+# gui/ is a workspace of its own
+/gui/target

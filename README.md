@@ -10,6 +10,7 @@ engine manifests next to it (PixiJS 8 first). One static binary, no runtime depe
 - 🖼️ PNG pages, lossless truecolor
 - 📄 format-neutral core: PixiJS spritesheets today, other engines next
 - ✅ `--check` for CI, `--dry-run`, `--clean`
+- 🖥️ `jtp-gui`, a desktop app: folder tree, live atlas preview, config editor — see [GUI](#gui)
 
 A single `jtp` binary is about 1.7 MB. The predecessor was a Bun CLI built around `sharp`; its
 `bun build --compile` output was 140 MB and could not load `sharp` at all. This port keeps the
@@ -20,7 +21,8 @@ same command line, the same reports and the same layout byte for byte — see
 
 - Nothing at runtime: static binaries for macOS (Apple Silicon), Linux (x86_64 & arm64,
   musl) and Windows (x86_64 & arm64) are attached to every GitHub release.
-- To build from source: Rust 1.88+ (`cargo build --release`).
+- To build from source: Rust 1.88+ (`cargo build --release`). The GUI also needs the
+  Raven library: [Building the GUI](#building-the-gui).
 
 ## Install
 
@@ -253,40 +255,65 @@ Pixi manifest (abridged):
 }
 ```
 
-## Differences from the TypeScript version
+## GUI
 
-The port was verified against a golden corpus recorded from the TypeScript CLI
-(17 cases: CLI parsing, init, packing, crop, rotation, multi-page, `--check`/`--clean`/`--json`,
-every error path, JPEG/WebP/GIF/16-bit-PNG sources). Layout, manifests, reports and exit codes
-match byte for byte, page pixels match exactly. The deliberate differences:
+`jtp-gui` is a desktop app around the same packer: the preview is what `jtp pack` writes.
+The window has three panes: the folder on the left, the atlas in the middle, the config on
+the right.
 
-| Area                  | TypeScript                                       | Rust                                                  |
-| --------------------- | ------------------------------------------------ | ----------------------------------------------------- |
-| Binary                | Bun + sharp, 140 MB compiled                     | one static ~1.7 MB binary                             |
-| PNG page bytes        | libpng (libvips)                                 | pure-Rust encoder; pixels identical, bytes differ     |
-| JPEG / lossy WebP     | libjpeg-turbo / libwebp                          | pure-Rust decoders (this corpus decodes identically)  |
-| 16-bit PNG            | libvips (high byte)                              | high byte, pixels identical                           |
-| ICC / gamma profiles  | applied via lcms                                 | ignored, everything is treated as sRGB                |
-| AVIF input            | decoded                                          | not supported; dropped from the default `include`     |
-| `encode.png.palette`  | imagequant quantisation (+quality/effort/dither) | removed; pages are lossless truecolor                 |
-| Unknown config keys   | silently dropped                                 | validation error `unknown key "palette"`              |
-| Error texts           | zod / libvips / Bun wording                      | Rust-native messages (validation, decode, JSON parse) |
-| Config formats        | `.ts` / `.js` / `.json`                          | JSON only (`packer.config.json`)                      |
-| `init`                | `.ts` by default, `--json` for JSON              | always `packer.config.json`                           |
-| `sequencePattern`     | JavaScript regex                                 | Rust `regex` syntax (no lookaround/backreferences)    |
-| Pack without a config | failed with "No images found"                    | fixed: packs into the input folder                    |
-| `--verbose`           | `• codec  sharp`                                 | `• codec  image`                                      |
+- **Open a folder** with `⌘O` / `Ctrl+O`, or drop one anywhere on the window. Its config is
+  the `packer.config.json` in its root; a folder without one is offered to create it, with
+  the same defaults `jtp init` writes.
+- **Sources**: the folder as a tree, then every extra input as a second root. Files the pack
+  uses are bright, the others are dimmed. Click a file to outline its frame on the page (a
+  numbered file outlines its own frame, not the whole animation), a folder to outline every
+  frame inside it. Right click for the context menu: new folder, rename (`F2`), duplicate
+  (`⌘D`), copy and paste (`⌘C` / `⌘V`) and delete (`⌘⌫`).
+- **Preview**: the page exactly as it is written, every frame outlined; `‹ ›` walk through
+  the pages. Scroll to pan, a mouse wheel or `−` / `+` to zoom, double click or `Fit` to
+  fit. Hover a sprite for its name, its place and size on the page, what the trimming took
+  away, and its source image with the frame's place in it — the card stands next to the
+  sprite and the pixels of the source are the real ones. A click points the tree at the
+  sprite's row — at its folder when the file hides in a folded one; nothing folds open.
+- **Config**: every option of the config file with what it does, in sections that fold
+  under their names. A change packs the preview again and is saved into the file at once,
+  so `jtp pack` outside always sees what the window shows; what does not validate is
+  marked under its field.
+- **Drop a folder or image files** on the open window: they are copied into the folder — or
+  into the folder of the tree under the pointer — and packed at once. Folders merge, files
+  overwrite, and what is not an image stays out.
+- The status bar at the bottom copies its message and details to the clipboard on a click.
+- **Pack** (`⌘↩` / `Ctrl+Enter`) saves the config and writes the atlas, **Save config**
+  (`⌘S` / `Ctrl+S`) saves and says so. The title ends with `•` only while a change could
+  not be saved.
 
-A one-time `jtp pack` (or `--check` failing with `differs`) is expected on atlases generated by
-the TypeScript version: `meta.hash` includes the packer version, and PNG bytes differ.
+### Building the GUI
+
+`gui/` is a workspace of its own: the CLI never depends on a GUI library. It is built on
+[Raven](https://github.com/oscar-soirey/Raven); its native library is downloaded once from
+the project's releases into `target/raven` and linked statically:
+
+```bash
+scripts/fetch-raven.sh
+cargo build --release --manifest-path gui/Cargo.toml
+gui/target/release/jtp-gui ./assets
+```
+
+Libraries are published for macOS (Apple Silicon), Linux (x86_64) and Windows (x64); on
+Linux the X11 development package has to be installed (`libx11-dev` on Debian and Ubuntu).
+So far the app has been built and run on macOS only.
 
 ## Development
 
 ```bash
-cargo test          # unit tests + the golden parity corpus (tests/parity/cases)
-cargo fmt
-cargo clippy --all-targets
+make check     # what CI runs: fmt --check, clippy and the tests of both crates
+make test      # the CLI tests: units, pipeline, the parity corpus
+make test-gui  # drives the GUI window: drops, hover, Pack
 ```
+
+`make` alone lists the rest: builds, `run` with `ARGS`, `fetch` of the Raven library, `clean`.
+
+`gui/tests/window.rs` needs a display; where there is none it says so and passes.
 
 The parity corpus was recorded from the TypeScript CLI, which is preserved in the
 `typescript-final` git tag together with the recorder (`tests/parity/record.ts` in that tag).

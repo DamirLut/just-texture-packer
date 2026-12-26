@@ -1,0 +1,4 @@
+# gui/ links the Raven library statically from the folder scripts/fetch-raven.sh fills.
+[env]
+RAVEN_STATIC = "1"
+RAVEN_LIB_DIR = { value = "target/raven/lib", relative = true }

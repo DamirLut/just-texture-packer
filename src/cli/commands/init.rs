@@ -1,5 +1,3 @@
-use serde_json::json;
-
 use super::super::args::ParsedCli;
 use super::super::ui::console::ConsoleLogger;
 use crate::config::schema;
@@ -28,18 +26,7 @@ pub fn init_command(parsed: &ParsedCli, logger: &ConsoleLogger) -> Result<(), Jt
     Ok(())
 }
 
-/// The defaults with an output folder next to the config.
+/// The starter config `jtp init` writes.
 fn template() -> String {
-    let mut config = schema::to_value(&schema::default_config());
-    let root = config.as_object_mut().expect("config is an object");
-    root.remove("concurrency");
-    root.insert(
-        "output".to_string(),
-        json!({ "dir": "./atlas", "name": "atlas" }),
-    );
-    root.insert(
-        "manifests".to_string(),
-        json!([{ "format": "pixi", "version": 8 }]),
-    );
-    format!("{}\n", pretty_json(&config))
+    format!("{}\n", pretty_json(&schema::starter_config_value()))
 }
