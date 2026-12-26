@@ -10,8 +10,11 @@ fn main() {
         link_clang_runtime();
     }
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
-        // The prebuilt Raven downloads its own assets over WinHTTP.
-        println!("cargo:rustc-link-lib=winhttp");
+        // The prebuilt Raven downloads over WinHTTP, reads the registry of the
+        // installed WebView2 and talks COM.
+        for lib in ["winhttp", "advapi32", "oleaut32", "uuid"] {
+            println!("cargo:rustc-link-lib={lib}");
+        }
     }
 }
 
