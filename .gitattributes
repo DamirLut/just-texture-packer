@@ -1,0 +1,2 @@
+# The parity goldens are byte-exact: the corpus keeps its line endings everywhere.
+tests/parity/** text eol=lf
