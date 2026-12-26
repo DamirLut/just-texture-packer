@@ -12,8 +12,9 @@ use crate::core::types::{RawFrame, RawSource, SourceKind};
 const MAX_PIXELS: u64 = 64 * 1024 * 1024;
 
 /// Decodes one file into RGBA frames; multi-frame files (GIF, animated WebP) yield
-/// coalesced frames, which is exactly what an animation needs.
-pub fn decode_source(abs_path: &Path, rel: &str) -> Result<RawSource, JtpError> {
+/// coalesced frames, which is exactly what an animation needs. `input` is the root the
+/// file was found under (see [`RawSource::input`]).
+pub fn decode_source(abs_path: &Path, rel: &str, input: usize) -> Result<RawSource, JtpError> {
     let cannot_read =
         |error: &dyn std::fmt::Display| JtpError::image(format!("Cannot read {rel}: {error}"));
     let cannot_decode =
@@ -65,6 +66,7 @@ pub fn decode_source(abs_path: &Path, rel: &str) -> Result<RawSource, JtpError> 
 
     Ok(RawSource {
         rel: rel.to_string(),
+        input,
         kind: if frames.len() > 1 {
             SourceKind::Animated
         } else {
@@ -141,7 +143,7 @@ fn decode_png(bytes: &[u8], rel: &str) -> Result<Vec<(RgbaImage, f64)>, JtpError
 /// Reinterprets packed rows as `pixels` pixels of `channels` bytes each, filling RGBA through `fill`.
 fn expand(data: &[u8], pixels: usize, channels: usize, fill: impl Fn(&[u8], &mut [u8])) -> Vec<u8> {
     let mut out = vec![0; pixels * 4];
-    for (index, pixel) in out.chunks_exact_mut(4).enumerate() {
+    for (index, pixel) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
         fill(&data[index * channels..(index + 1) * channels], pixel);
     }
     out
