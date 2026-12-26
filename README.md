@@ -18,7 +18,7 @@ same command line, the same reports and the same layout byte for byte — see
 
 ## Requirements
 
-- Nothing at runtime: static binaries for macOS (Intel & Apple Silicon), Linux (x86_64 & arm64,
+- Nothing at runtime: static binaries for macOS (Apple Silicon), Linux (x86_64 & arm64,
   musl) and Windows (x86_64 & arm64) are attached to every GitHub release.
 - To build from source: Rust 1.88+ (`cargo build --release`).
 
