@@ -10,9 +10,10 @@ use super::schema::{
 
 pub type Issues = Vec<String>;
 
-const ROOT_KEYS: [&str; 10] = [
+const ROOT_KEYS: [&str; 11] = [
     "include",
     "exclude",
+    "inputs",
     "output",
     "atlas",
     "crop",
@@ -57,6 +58,7 @@ pub fn validate_config(merged: &Value) -> Result<Config, Issues> {
     let config = Config {
         include: strings(&mut issues, &["include"], field("include"), 1).unwrap_or_default(),
         exclude: strings(&mut issues, &["exclude"], field("exclude"), 0).unwrap_or_default(),
+        inputs: strings(&mut issues, &["inputs"], field("inputs"), 0).unwrap_or_default(),
         output: output(&mut issues, field("output")).unwrap_or(Output {
             dir: String::new(),
             name: String::new(),

@@ -22,12 +22,15 @@ pub struct FrameGroup {
     pub name: String,
     /// Source path relative to the input root (POSIX).
     pub source: String,
+    /// The input the sources belong to, as in [`RawSource::input`].
+    pub input: usize,
     pub frames: Vec<RawFrame>,
     /// Per-frame durations in ms.
     pub durations: Vec<f64>,
 }
 
 struct SequenceBucket {
+    input: usize,
     dir: String,
     prefix: String,
     entries: Vec<(f64, RawSource)>,
@@ -52,6 +55,7 @@ pub fn build_groups(sources: Vec<RawSource>, config: &Config) -> Result<Vec<Fram
             &PathVars::of(&source.rel).entries(),
         ),
         source: source.rel.clone(),
+        input: source.input,
         frames: source.frames,
         durations: vec![0.0],
     };
@@ -70,6 +74,7 @@ pub fn build_groups(sources: Vec<RawSource>, config: &Config) -> Result<Vec<Fram
                     &PathVars::of(&source.rel).entries(),
                 ),
                 source: source.rel.clone(),
+                input: source.input,
                 frames: source.frames,
                 durations,
             });
@@ -82,12 +87,13 @@ pub fn build_groups(sources: Vec<RawSource>, config: &Config) -> Result<Vec<Fram
             .and_then(|pattern| match_sequence(base_name(&rel_no_ext), pattern));
         if let Some((name, index)) = matched {
             let dir = dir_name(&rel_no_ext).to_string();
-            let key = format!("{dir}|{name}");
+            let key = format!("{}|{dir}|{name}", source.input);
             let bucket = match bucket_index.get(&key) {
                 Some(&position) => &mut sequences[position],
                 None => {
                     bucket_index.insert(key, sequences.len());
                     sequences.push(SequenceBucket {
+                        input: source.input,
                         dir,
                         prefix: name,
                         entries: Vec::new(),
@@ -132,6 +138,7 @@ pub fn build_groups(sources: Vec<RawSource>, config: &Config) -> Result<Vec<Fram
                     &PathVars::of(&format!("{logical_path}.png")).entries(),
                 ),
                 source: logical_path,
+                input: bucket.input,
                 frames,
                 durations,
             });
@@ -238,6 +245,7 @@ mod tests {
     fn source(rel: &str, frames: usize) -> RawSource {
         RawSource {
             rel: rel.to_string(),
+            input: 0,
             kind: if frames > 1 {
                 SourceKind::Animated
             } else {

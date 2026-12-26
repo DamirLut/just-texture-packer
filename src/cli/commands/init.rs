@@ -32,7 +32,9 @@ pub fn init_command(parsed: &ParsedCli, logger: &ConsoleLogger) -> Result<(), Jt
 fn template() -> String {
     let mut config = schema::to_value(&schema::default_config());
     let root = config.as_object_mut().expect("config is an object");
+    // Empty lists say nothing: they go in when there is something to put in them.
     root.remove("concurrency");
+    root.remove("inputs");
     root.insert(
         "output".to_string(),
         json!({ "dir": "./atlas", "name": "atlas" }),

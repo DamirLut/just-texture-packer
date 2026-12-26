@@ -148,6 +148,7 @@ mod tests {
             animation: None,
             duration: 0.0,
             source: "r".to_string(),
+            input: 0,
         }
     }
 

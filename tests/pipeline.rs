@@ -7,14 +7,18 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use image::RgbaImage;
 use just_texture_packer::cli::ui::console::{ConsoleLogger, fake_io};
 use just_texture_packer::cli::ui::summary::print_report;
-use just_texture_packer::core::logger::Logger;
-use just_texture_packer::core::pipeline::{PackReport, PipelineOptions, RunFlags, run_pipeline};
+use just_texture_packer::core::logger::{Logger, SilentLogger};
+use just_texture_packer::core::pipeline::{
+    PackReport, PipelineOptions, RunFlags, pack, run_pipeline,
+};
+use just_texture_packer::core::types::{Contents, Rect, Size};
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -181,5 +185,206 @@ fn crop_none_warns_and_the_report_goes_to_stderr() {
     );
     assert!(captured.text().contains("info input"));
     assert!(captured.text().contains("info output"));
+    let _ = fs::remove_dir_all(root);
+}
+
+/// A workspace holding the input folder `main`, the folder `shared` and the file `logo.png`.
+fn inputs_workspace() -> (PathBuf, PipelineOptions) {
+    let root = workspace();
+    write_png(&root.join("main/ui/button.png"), 8, 8);
+    write_png(&root.join("shared/ui/panel.png"), 6, 6);
+    write_png(&root.join("shared/notes.txt"), 6, 6);
+    write_png(&root.join("logo.png"), 4, 10);
+    let mut config = just_texture_packer::config::schema::default_config();
+    config.output.dir = "out".to_string();
+    config.inputs = vec!["shared".to_string(), "logo.png".to_string()];
+    let options = PipelineOptions {
+        root_dir: root.join("main"),
+        base_dir: root.clone(),
+        config,
+        config_path: None,
+    };
+    (root, options)
+}
+
+#[test]
+fn inputs_pack_folders_and_files_next_to_the_input_folder() {
+    let (root, options) = inputs_workspace();
+    let packed = pack(&options, true, &SilentLogger).expect("pack");
+    let frames = &packed.frames;
+
+    assert_eq!(
+        frames
+            .iter()
+            .map(|frame| frame.name.as_str())
+            .collect::<Vec<_>>(),
+        ["logo", "ui/button", "ui/panel"]
+    );
+    assert_eq!(
+        frames.iter().map(|frame| frame.input).collect::<Vec<_>>(),
+        [2, 0, 1]
+    );
+    assert_eq!(
+        frames
+            .iter()
+            .map(|frame| frame.source.as_str())
+            .collect::<Vec<_>>(),
+        ["logo.png", "ui/button.png", "ui/panel.png"]
+    );
+    assert_eq!(
+        packed
+            .sources
+            .iter()
+            .map(|source| (source.input, source.rel.as_str()))
+            .collect::<Vec<_>>(),
+        [(0, "ui/button.png"), (1, "ui/panel.png"), (2, "logo.png")],
+        "a file given by itself is packed whatever the patterns say"
+    );
+    assert_eq!(packed.inputs[1].label, "shared");
+    assert!(packed.inputs[2].single_file);
+    assert_eq!((packed.sprites, packed.animations), (3, 0));
+
+    let page = &packed.pages[0];
+    assert_eq!(
+        page.rgba.len(),
+        page.width as usize * page.height as usize * 4
+    );
+    for frame in frames {
+        let Rect { x, y, w, h } = frame.region;
+        assert!(
+            x + w <= page.width && y + h <= page.height,
+            "{} at {x},{y} {w}x{h}",
+            frame.name
+        );
+        assert_eq!((frame.size.w, frame.size.h), (w, h), "nothing was rotated");
+    }
+    assert_eq!(frames[0].source_size, Size { w: 4, h: 10 });
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn the_in_memory_pack_is_what_run_pipeline_writes() {
+    let (root, options) = inputs_workspace();
+    let packed = pack(&options, true, &SilentLogger).expect("pack");
+    let report = run_pipeline(options, RunFlags::default(), &SilentLogger).expect("write");
+
+    let out = root.join("out");
+    assert_eq!(
+        fs::read(out.join("atlas.png")).expect("page"),
+        packed.pages[0].png
+    );
+    let Contents::Text(manifest) = &packed.manifests[0].contents else {
+        panic!("the manifest is text");
+    };
+    assert_eq!(
+        fs::read_to_string(out.join("atlas.json")).expect("manifest"),
+        *manifest
+    );
+    assert_eq!(report.frames, packed.frames.len());
+    assert_eq!(report.pages[0].bytes, packed.pages[0].png.len());
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn inputs_are_relative_to_the_config_file() {
+    let root = workspace();
+    write_png(&root.join("assets/button.png"), 8, 8);
+    write_png(&root.join("elsewhere/hero.png"), 8, 8);
+    fs::write(
+        root.join("assets/packer.config.json"),
+        r#"{ "inputs": ["../elsewhere"], "output": { "dir": "out" } }"#,
+    )
+    .expect("config");
+
+    let output = Command::new(env!("CARGO_BIN_EXE_jtp"))
+        .args(["pack", "assets"])
+        .current_dir(&root)
+        .output()
+        .expect("spawn jtp");
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let manifest: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(root.join("assets/out/atlas.json")).expect("manifest"),
+    )
+    .expect("json");
+    let mut names: Vec<&str> = manifest["frames"]
+        .as_object()
+        .expect("frames")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    names.sort();
+    assert_eq!(names, ["button", "hero"]);
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn inputs_name_their_frames_when_two_of_them_collide() {
+    let (root, options) = inputs_workspace();
+    write_png(&root.join("main/ui/panel.png"), 8, 8);
+    let error = match pack(&options, true, &SilentLogger) {
+        Ok(_) => panic!("the same path in two inputs is refused"),
+        Err(error) => error,
+    };
+    assert_eq!(
+        error.message,
+        "Duplicate frame name \"ui/panel\" (ui/panel.png and shared/ui/panel.png)"
+    );
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_missing_input_is_a_config_error() {
+    let root = workspace();
+    write_png(&root.join("a.png"), 8, 8);
+    let mut config = just_texture_packer::config::schema::default_config();
+    config.inputs = vec!["nope".to_string()];
+    let error = pack(
+        &PipelineOptions {
+            root_dir: root.clone(),
+            base_dir: root.clone(),
+            config,
+            config_path: None,
+        },
+        true,
+        &SilentLogger,
+    )
+    .err()
+    .expect("a missing input is refused");
+    assert!(error.message.starts_with("Input not found: "), "{error}");
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn an_input_inside_the_input_folder_warns_that_it_is_packed_twice() {
+    let root = workspace();
+    write_png(&root.join("main/a.png"), 8, 8);
+    write_png(&root.join("main/sub/b.png"), 8, 8);
+    let mut config = just_texture_packer::config::schema::default_config();
+    config.inputs = vec!["main/sub".to_string()];
+    let packed = pack(
+        &PipelineOptions {
+            root_dir: root.join("main"),
+            base_dir: root.clone(),
+            config,
+            config_path: None,
+        },
+        true,
+        &SilentLogger,
+    )
+    .expect("pack");
+    assert_eq!(packed.sources.len(), 3);
+    assert_eq!(
+        packed.warnings,
+        [format!(
+            "inputs: {} lies inside the input folder and is packed twice",
+            root.join("main/sub").display()
+        )]
+    );
     let _ = fs::remove_dir_all(root);
 }
