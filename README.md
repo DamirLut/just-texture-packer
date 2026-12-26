@@ -129,7 +129,6 @@ Auto-discovered in the input folder root, first match wins:
 {
   "include": ["**/*.png", "**/*.{jpg,jpeg,webp,gif}"],
   "exclude": ["**/.*/**"],
-  "inputs": [], // more folders and files, packed next to this one
 
   // resolved relative to the config file (absolute paths allowed)
   "output": { "dir": "../client/public/sprites", "name": "atlas" },
@@ -183,17 +182,6 @@ a config that still carries `encode.png.palette` from the TypeScript days fails 
 `Unrecognized key "palette"`.
 
 Precedence: **CLI flags > config file > defaults**. Nested objects are deep-merged, arrays replaced.
-
-### Inputs
-
-`inputs` lists folders and files that are packed next to the folder of the config: sprites
-a second project shares, a few files from somewhere else. Paths are relative to the config
-file. A sprite keeps the path it has inside its own folder, so two inputs holding the same
-path fail with both files named.
-
-```json
-"inputs": ["../shared", "../../art/hero.png"]
-```
 
 ### Templates
 
@@ -309,10 +297,12 @@ the right.
   fit. Hover a sprite for its name, its place and size on the page, what the trimming took
   away, and the frame drawn inside its source image.
 - **Config**: every option of the config file with what it does and the TexturePacker setting
-  it answers to. A change packs the preview again; what does not validate is marked under
-  its field.
-- **Drop a folder or image files** on the open window to pack them next to the open folder:
-  they join the tree and the preview at once, and go into `inputs` when the config is saved.
+  it answers to, in sections that fold under their names. A change packs the preview again;
+  what does not validate is marked under its field.
+- **Drop a folder or image files** on the open window: they are copied into the folder — or
+  into the folder of the tree under the pointer — and packed at once. Folders merge, files
+  overwrite, and what is not an image stays out.
+- The status bar at the bottom copies its message and details to the clipboard on a click.
 - **Pack** (`⌘↩` / `Ctrl+Enter`) saves the config and writes the atlas, **Save config**
   (`⌘S` / `Ctrl+S`) only saves. The title ends with `•` while there are unsaved changes.
 

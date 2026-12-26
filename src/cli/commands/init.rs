@@ -34,7 +34,6 @@ fn template() -> String {
     let root = config.as_object_mut().expect("config is an object");
     // Empty lists say nothing: they go in when there is something to put in them.
     root.remove("concurrency");
-    root.remove("inputs");
     root.insert(
         "output".to_string(),
         json!({ "dir": "./atlas", "name": "atlas" }),

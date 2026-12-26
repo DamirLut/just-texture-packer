@@ -27,7 +27,7 @@ use crate::utils::fs::{
 };
 use crate::utils::hash::{sha256_hex, stable_stringify};
 use crate::utils::name::format_template;
-use crate::utils::paths::{is_inside, resolve, resolve_from};
+use crate::utils::paths::{resolve, resolve_from};
 use crate::utils::pool::map_limit;
 
 /// Bump when packing or encoding output changes, to invalidate `--check` results.
@@ -84,25 +84,6 @@ pub struct PackReport {
     pub check: Option<CheckReport>,
 }
 
-/// A folder, or a single file, that sources are read from.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct InputRoot {
-    pub path: PathBuf,
-    /// Empty for the input folder, else the entry of `inputs` as the config writes it.
-    pub label: String,
-    /// `path` is one file, packed by itself whatever the patterns say.
-    pub single_file: bool,
-}
-
-/// One source file of a pack.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PackedSource {
-    /// 0 for the input folder, else 1 + the position in `inputs`.
-    pub input: usize,
-    /// Path inside the input, with `/` separators.
-    pub rel: String,
-}
-
 /// A page as the packer makes it.
 pub struct PackedPage {
     pub index: usize,
@@ -145,10 +126,8 @@ pub struct PackedFrame {
     pub source_size: Size,
     /// Where the content sits in the source image.
     pub source_offset: (u32, u32),
-    /// The source inside its input: the file of a sprite, the path its frames share for a sequence.
+    /// The source: the file of a sprite, the path its frames share for a sequence.
     pub source: String,
-    /// The input the source belongs to, as in [`PackedSource::input`].
-    pub input: usize,
     pub animation: Option<AnimationFrame>,
 }
 
@@ -156,9 +135,8 @@ pub struct PackedFrame {
 pub struct Packed {
     pub root_dir: PathBuf,
     pub out_dir: PathBuf,
-    /// The input folder, then every entry of `inputs`.
-    pub inputs: Vec<InputRoot>,
-    pub sources: Vec<PackedSource>,
+    /// Every packed file, as its path inside the input folder.
+    pub sources: Vec<String>,
     pub pages: Vec<PackedPage>,
     pub frames: Vec<PackedFrame>,
     pub sprites: usize,
@@ -216,10 +194,6 @@ pub fn pack(
     }
 
     logger.info(&format!("input  {}", root_dir.display()));
-    let inputs = input_roots(&root_dir, base_dir, config, &mut warnings)?;
-    for extra in &inputs[1..] {
-        logger.info(&format!("input  + {}", extra.path.display()));
-    }
     logger.debug(&format!("codec  {CODEC_ID}"));
     logger.info(&format!("output {}", out_dir.display()));
     if config.crop.mode == CropMode::None {
@@ -227,26 +201,28 @@ pub fn pack(
     }
 
     // 1. discover
-    let sources = discover_sources(&inputs, config, &out_dir)?;
-    if sources.is_empty() {
+    let rels = discover_files(&DiscoverOptions {
+        root_dir: &root_dir,
+        include: &config.include,
+        exclude: &config.exclude,
+        output_dir: &out_dir,
+        output_name: &config.output.name,
+    })?;
+    if rels.is_empty() {
         return Err(JtpError::config_with_hint(
             format!("No images found in {}", root_dir.display()),
             format!("Include patterns: {}", config.include.join(", ")),
         ));
     }
 
-    // 2. hash the inputs, for determinism and for `--check`
+    // 2. hash the sources, for determinism and for `--check`
     let mut source_bytes = 0u64;
-    let mut hash_parts = Vec::with_capacity(sources.len());
-    for source in &sources {
-        let abs = source_path(&inputs, source);
+    let mut hash_parts = Vec::with_capacity(rels.len());
+    for rel in &rels {
+        let abs = root_dir.join(rel);
         source_bytes += file_size(&abs);
         let bytes = read_bytes(&abs)?;
-        hash_parts.push(format!(
-            "{}:{}",
-            qualified(&inputs, source.input, &source.rel),
-            sha256_hex(&[&bytes])
-        ));
+        hash_parts.push(format!("{rel}:{}", sha256_hex(&[&bytes])));
     }
     hash_parts.sort();
     let hash = sha256_hex(&[
@@ -256,14 +232,13 @@ pub fn pack(
     ]);
 
     // 3. decode
-    let total = sources.len();
+    let total = rels.len();
     let decoded = AtomicUsize::new(0);
-    let decoded_sources = map_limit(sources.clone(), config.concurrency as usize, |source, _| {
-        let decoded_source =
-            decode_source(&source_path(&inputs, &source), &source.rel, source.input);
+    let decoded_sources = map_limit(rels.clone(), config.concurrency as usize, |rel, _| {
+        let decoded_source = decode_source(&root_dir.join(&rel), &rel);
         let done = decoded.fetch_add(1, Ordering::Relaxed) + 1;
         logger.progress(done, total, "decoding");
-        decoded_source.map_err(|error| locate(error, &inputs, &source))
+        decoded_source
     })?;
 
     // 4. group, crop and name
@@ -277,7 +252,6 @@ pub fn pack(
             kind,
             name,
             source,
-            input,
             frames: raw,
             durations,
         } = group;
@@ -310,7 +284,6 @@ pub fn pack(
                 animation: None,
                 duration: 0.0,
                 source,
-                input,
             });
             continue;
         }
@@ -337,7 +310,6 @@ pub fn pack(
                         .copied()
                         .unwrap_or(config.animations.default_frame_duration),
                     source: source.clone(),
-                    input,
                 }
             })
             .collect();
@@ -396,7 +368,7 @@ pub fn pack(
         frames.extend(list);
     }
 
-    assert_unique_names(&frames, &inputs)?;
+    assert_unique_names(&frames)?;
     if frames.is_empty() {
         return Err(JtpError::config(format!(
             "No frames produced from {total} file(s)"
@@ -498,7 +470,6 @@ pub fn pack(
             },
             source_offset: (frame.trimmed.offset_x, frame.trimmed.offset_y),
             source: frame.source.clone(),
-            input: frame.input,
             animation: frame.animation.as_ref().map(|name| AnimationFrame {
                 animation: name.clone(),
                 index: frame.index,
@@ -598,8 +569,7 @@ pub fn pack(
     Ok(Packed {
         root_dir,
         out_dir,
-        inputs,
-        sources,
+        sources: rels,
         pages: packed_pages,
         frames: viewer_frames,
         sprites,
@@ -713,114 +683,6 @@ pub fn run_pipeline(
     })
 }
 
-/// The input folder and the entries of `inputs`, in the order they are packed.
-fn input_roots(
-    root_dir: &Path,
-    base_dir: &Path,
-    config: &Config,
-    warnings: &mut Vec<String>,
-) -> Result<Vec<InputRoot>, JtpError> {
-    let mut roots = vec![InputRoot {
-        path: root_dir.to_path_buf(),
-        label: String::new(),
-        single_file: false,
-    }];
-    for entry in &config.inputs {
-        let path = resolve_from(base_dir, Path::new(entry));
-        if roots.iter().any(|root| root.path == path) {
-            continue;
-        }
-        if !is_directory(&path) && !file_exists(&path) {
-            return Err(JtpError::config_with_hint(
-                format!("Input not found: {}", path.display()),
-                "Check the paths in inputs.",
-            ));
-        }
-        if is_inside(root_dir, &path) {
-            warnings.push(format!(
-                "inputs: {} lies inside the input folder and is packed twice",
-                path.display()
-            ));
-        }
-        roots.push(InputRoot {
-            single_file: !is_directory(&path),
-            path,
-            label: entry.clone(),
-        });
-    }
-    Ok(roots)
-}
-
-/// Every source file of every input, each input's files sorted.
-fn discover_sources(
-    inputs: &[InputRoot],
-    config: &Config,
-    out_dir: &Path,
-) -> Result<Vec<PackedSource>, JtpError> {
-    let mut sources = Vec::new();
-    for (input, root) in inputs.iter().enumerate() {
-        if root.single_file {
-            sources.push(PackedSource {
-                input,
-                rel: file_name(&root.path),
-            });
-            continue;
-        }
-        sources.extend(
-            discover_files(&DiscoverOptions {
-                root_dir: &root.path,
-                include: &config.include,
-                exclude: &config.exclude,
-                output_dir: out_dir,
-                output_name: &config.output.name,
-            })?
-            .into_iter()
-            .map(|rel| PackedSource { input, rel }),
-        );
-    }
-    Ok(sources)
-}
-
-fn file_name(path: &Path) -> String {
-    path.file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default()
-}
-
-fn source_path(inputs: &[InputRoot], source: &PackedSource) -> PathBuf {
-    let root = &inputs[source.input];
-    if root.single_file {
-        root.path.clone()
-    } else {
-        root.path.join(&source.rel)
-    }
-}
-
-/// A source as the user names it: its path in the input folder, else under its entry of `inputs`.
-fn qualified(inputs: &[InputRoot], input: usize, rel: &str) -> String {
-    let label = &inputs[input].label;
-    if label.is_empty() {
-        rel.to_string()
-    } else {
-        format!("{label}/{rel}")
-    }
-}
-
-/// Names the input of a source in the message of an error about it.
-fn locate(error: JtpError, inputs: &[InputRoot], source: &PackedSource) -> JtpError {
-    if inputs[source.input].label.is_empty() {
-        return error;
-    }
-    JtpError {
-        message: error.message.replacen(
-            &source.rel,
-            &qualified(inputs, source.input, &source.rel),
-            1,
-        ),
-        ..error
-    }
-}
-
 /// What the manifest writers take from the frames.
 fn manifest_entries(frames: &[PackedFrame]) -> Vec<AtlasFrameEntry> {
     let mut entries: Vec<AtlasFrameEntry> = frames
@@ -870,21 +732,19 @@ pub fn next_power_of_two(value: u32) -> u32 {
     value.max(1).next_power_of_two()
 }
 
-fn assert_unique_names(frames: &[Frame], inputs: &[InputRoot]) -> Result<(), JtpError> {
-    let mut seen: HashMap<&str, &Frame> = HashMap::new();
+fn assert_unique_names(frames: &[Frame]) -> Result<(), JtpError> {
+    let mut seen: HashMap<&str, &str> = HashMap::new();
     for frame in frames {
         if let Some(previous) = seen.get(frame.name.as_str()) {
             return Err(JtpError::config_with_hint(
                 format!(
                     "Duplicate frame name \"{}\" ({} and {})",
-                    frame.name,
-                    qualified(inputs, previous.input, &previous.source),
-                    qualified(inputs, frame.input, &frame.source)
+                    frame.name, previous, frame.source
                 ),
                 "Adjust naming.template / naming.frameTemplate (animation frames must include {index}).",
             ));
         }
-        seen.insert(&frame.name, frame);
+        seen.insert(&frame.name, &frame.source);
     }
     Ok(())
 }

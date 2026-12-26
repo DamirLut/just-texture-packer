@@ -12,9 +12,8 @@ use crate::core::types::{RawFrame, RawSource, SourceKind};
 const MAX_PIXELS: u64 = 64 * 1024 * 1024;
 
 /// Decodes one file into RGBA frames; multi-frame files (GIF, animated WebP) yield
-/// coalesced frames, which is exactly what an animation needs. `input` is the root the
-/// file was found under (see [`RawSource::input`]).
-pub fn decode_source(abs_path: &Path, rel: &str, input: usize) -> Result<RawSource, JtpError> {
+/// coalesced frames, which is exactly what an animation needs.
+pub fn decode_source(abs_path: &Path, rel: &str) -> Result<RawSource, JtpError> {
     let cannot_read =
         |error: &dyn std::fmt::Display| JtpError::image(format!("Cannot read {rel}: {error}"));
     let cannot_decode =
@@ -66,7 +65,6 @@ pub fn decode_source(abs_path: &Path, rel: &str, input: usize) -> Result<RawSour
 
     Ok(RawSource {
         rel: rel.to_string(),
-        input,
         kind: if frames.len() > 1 {
             SourceKind::Animated
         } else {

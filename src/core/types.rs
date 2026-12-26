@@ -33,8 +33,6 @@ pub enum SourceKind {
 pub struct RawSource {
     /// Path relative to the input root with `/` separators.
     pub rel: String,
-    /// The root the file was found under: `0` is the input folder, `n` the `(n - 1)`-th entry of `inputs`.
-    pub input: usize,
     pub kind: SourceKind,
     pub frames: Vec<RawFrame>,
 }
@@ -67,8 +65,6 @@ pub struct Frame {
     pub duration: f64,
     /// Source path relative to the input root; a sequence gives the path its frames share, without the index.
     pub source: String,
-    /// The input the source belongs to, as in [`RawSource::input`].
-    pub input: usize,
 }
 
 /// A frame placed on an atlas page; `rect` is the sprite rect without extrude.

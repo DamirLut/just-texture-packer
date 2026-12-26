@@ -111,7 +111,6 @@ pub struct Config {
     pub exclude: Vec<String>,
     /// Folders and files packed next to the input folder, each a path relative to the
     /// config file (or absolute); `include` and `exclude` apply to the folders only.
-    pub inputs: Vec<String>,
     pub output: Output,
     pub atlas: AtlasOptions,
     pub crop: CropOptions,
@@ -136,7 +135,6 @@ pub fn default_config() -> Config {
             .iter()
             .map(|pattern| pattern.to_string())
             .collect(),
-        inputs: Vec::new(),
         output: Output {
             dir: ".".to_string(),
             name: "atlas".to_string(),
@@ -195,7 +193,6 @@ pub fn to_value(config: &Config) -> Value {
     json!({
         "include": config.include,
         "exclude": config.exclude,
-        "inputs": config.inputs,
         "output": { "dir": config.output.dir, "name": config.output.name },
         "atlas": {
             "maxWidth": atlas.max_width,
