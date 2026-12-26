@@ -272,10 +272,10 @@ the right.
   fit. Hover a sprite for its name, its place and size on the page, what the trimming took
   away, and its source image with the frame's place in it — the card stands next to the
   sprite and the pixels of the source are the real ones.
-- **Config**: every option of the config file with what it does and the TexturePacker setting
-  it answers to, in sections that fold under their names. A change packs the preview again
-  and is saved into the file at once, so `jtp pack` outside always sees what the window
-  shows; what does not validate is marked under its field.
+- **Config**: every option of the config file with what it does, in sections that fold
+  under their names. A change packs the preview again and is saved into the file at once,
+  so `jtp pack` outside always sees what the window shows; what does not validate is
+  marked under its field.
 - **Drop a folder or image files** on the open window: they are copied into the folder — or
   into the folder of the tree under the pointer — and packed at once. Folders merge, files
   overwrite, and what is not an image stays out.

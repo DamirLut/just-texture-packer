@@ -1,5 +1,4 @@
-//! The config on the right: every option of the config file with what it does, and the
-//! TexturePacker setting it answers to.
+//! The config on the right: every option of the config file with what it does.
 
 use raven::Rid;
 use serde_json::{Value, json};
@@ -32,8 +31,6 @@ struct Field {
     path: &'static [&'static str],
     label: &'static str,
     help: &'static str,
-    /// The TexturePacker setting this option answers to, with its panel.
-    texturepacker: &'static str,
     control: Control,
 }
 
@@ -61,14 +58,12 @@ const SECTIONS: &[Section] = &[
                 path: &["output", "dir"],
                 label: "Output folder",
                 help: "Where the pages and the manifests are written, relative to this config file.",
-                texturepacker: "Texture › Texture file, Data › Data file",
                 control: TEXT,
             },
             Field {
                 path: &["output", "name"],
                 label: "Atlas name",
                 help: "Base name of the pages and the manifests: atlas → atlas.png, atlas.json.",
-                texturepacker: "Texture › Texture file",
                 control: TEXT,
             },
         ],
@@ -80,42 +75,36 @@ const SECTIONS: &[Section] = &[
                 path: &["atlas", "maxWidth"],
                 label: "Max width",
                 help: "The largest width a page may take.",
-                texturepacker: "Layout › Max Size",
                 control: integer(16.0, 16384.0, 16.0),
             },
             Field {
                 path: &["atlas", "maxHeight"],
                 label: "Max height",
                 help: "The largest height a page may take.",
-                texturepacker: "Layout › Max Size",
                 control: integer(16.0, 16384.0, 16.0),
             },
             Field {
                 path: &["atlas", "powerOfTwo"],
                 label: "Power of two",
                 help: "Round every page up to a size that is a power of two.",
-                texturepacker: "Layout › Size Constraints: POT",
                 control: SWITCH,
             },
             Field {
                 path: &["atlas", "maxPages"],
                 label: "Max pages",
                 help: "Pages the sprites may take; what does not fit is an error.",
-                texturepacker: "Layout › Multipack",
                 control: integer(1.0, 1024.0, 1.0),
             },
             Field {
                 path: &["atlas", "allowRotation"],
                 label: "Allow rotation",
                 help: "Turn sprites by 90° to fill the pages better.",
-                texturepacker: "Layout › Allow rotation",
                 control: SWITCH,
             },
             Field {
                 path: &["atlas", "sort"],
                 label: "Sort by",
                 help: "Order in which the sprites are placed; the largest first packs tightest.",
-                texturepacker: "Layout › Sort by",
                 control: Control::Choice(&[
                     ("area-desc", "Largest first"),
                     ("height-desc", "Tallest first"),
@@ -127,21 +116,18 @@ const SECTIONS: &[Section] = &[
                 path: &["atlas", "padding"],
                 label: "Shape padding",
                 help: "Transparent gap between sprites.",
-                texturepacker: "Sprites › Shape padding",
                 control: integer(0.0, 64.0, 1.0),
             },
             Field {
                 path: &["atlas", "extrude"],
                 label: "Extrude",
                 help: "Edge pixels repeated around every sprite, so sampling never bleeds into a neighbour.",
-                texturepacker: "Sprites › Extrude",
                 control: integer(0.0, 8.0, 1.0),
             },
             Field {
                 path: &["atlas", "pageNaming"],
                 label: "Page naming",
                 help: "File name of a page: {name} is the atlas name, {page} is empty for the first page and -2, -3… after.",
-                texturepacker: "Texture › Texture file",
                 control: TEXT,
             },
         ],
@@ -153,21 +139,18 @@ const SECTIONS: &[Section] = &[
                 path: &["crop", "mode"],
                 label: "Trim mode",
                 help: "Trim removes the fully transparent borders of every sprite.",
-                texturepacker: "Sprites › Trim mode",
                 control: Control::Choice(&[("auto", "Trim"), ("none", "Keep as is")]),
             },
             Field {
                 path: &["crop", "threshold"],
                 label: "Transparency threshold",
                 help: "Alpha at or below this counts as transparent.",
-                texturepacker: "Sprites › Transparency threshold",
                 control: integer(0.0, 255.0, 1.0),
             },
             Field {
                 path: &["crop", "animations"],
                 label: "Animation frames",
                 help: "One rect for an animation keeps its frames aligned; a rect per frame is tighter.",
-                texturepacker: "",
                 control: Control::Choice(&[
                     ("union", "One rect per animation"),
                     ("per-frame", "One rect per frame"),
@@ -182,14 +165,12 @@ const SECTIONS: &[Section] = &[
                 path: &["naming", "template"],
                 label: "Sprite names",
                 help: "Placeholders: {path} {name} {dir} {ext}. With {path}, ui/button.png is ui/button.",
-                texturepacker: "Data › Trim sprite names, Prepend folder name",
                 control: TEXT,
             },
             Field {
                 path: &["naming", "frameTemplate"],
                 label: "Frame names",
                 help: "Placeholders: {name} {index} {path} {dir}. {index:03} pads the number.",
-                texturepacker: "",
                 control: TEXT,
             },
         ],
@@ -201,42 +182,36 @@ const SECTIONS: &[Section] = &[
                 path: &["animations", "auto"],
                 label: "Auto-detect",
                 help: "Numbered files and animated files become animations.",
-                texturepacker: "Data › Auto-detect animations",
                 control: SWITCH,
             },
             Field {
                 path: &["animations", "animatedFiles"],
                 label: "Animated files",
                 help: "A GIF or an animated WebP is one animation.",
-                texturepacker: "",
                 control: SWITCH,
             },
             Field {
                 path: &["animations", "sequences"],
                 label: "Numbered files",
                 help: "name_001.png, name_002.png… are one animation.",
-                texturepacker: "",
                 control: SWITCH,
             },
             Field {
                 path: &["animations", "sequencePattern"],
                 label: "Sequence pattern",
                 help: "A regex with name and index groups, applied to the file name without its extension.",
-                texturepacker: "",
                 control: TEXT,
             },
             Field {
                 path: &["animations", "minSequenceLength"],
                 label: "Min sequence length",
                 help: "Fewer numbered files than this stay single sprites.",
-                texturepacker: "",
                 control: integer(2.0, 100000.0, 1.0),
             },
             Field {
                 path: &["animations", "defaultFrameDuration"],
                 label: "Frame duration",
                 help: "For the frames of a file without timing, in ms.",
-                texturepacker: "",
                 control: integer(1.0, 60000.0, 10.0),
             },
         ],
@@ -248,14 +223,12 @@ const SECTIONS: &[Section] = &[
                 path: &["manifests"],
                 label: "PixiJS spritesheet",
                 help: "Write the JSON that PixiJS reads next to the pages.",
-                texturepacker: "Data › Data Format",
                 control: Control::Manifest,
             },
             Field {
                 path: &["manifests", "0", "version"],
                 label: "PixiJS version",
                 help: "Written to meta.version.",
-                texturepacker: "",
                 control: Control::ChoiceNumber(&[
                     (5, "PixiJS 5"),
                     (6, "PixiJS 6"),
@@ -267,28 +240,24 @@ const SECTIONS: &[Section] = &[
                 path: &["manifests", "0", "includeAnimations"],
                 label: "Animations",
                 help: "The animations map: every animation with the names of its frames.",
-                texturepacker: "",
                 control: SWITCH,
             },
             Field {
                 path: &["manifests", "0", "includeAnimationMeta"],
                 label: "Animation timings",
                 help: "meta.animations with the frames, the duration and the fps of each animation.",
-                texturepacker: "",
                 control: SWITCH,
             },
             Field {
                 path: &["manifests", "0", "file"],
                 label: "Manifest name",
                 help: "File name of the first page's manifest.",
-                texturepacker: "Data › Data file",
                 control: TEXT,
             },
             Field {
                 path: &["manifests", "0", "app"],
                 label: "App name",
                 help: "Written to meta.app.",
-                texturepacker: "",
                 control: TEXT,
             },
         ],
@@ -300,14 +269,12 @@ const SECTIONS: &[Section] = &[
                 path: &["encode", "png", "compressionLevel"],
                 label: "PNG optimization",
                 help: "zlib level of the pages: 9 gives the smallest files, 0 the fastest pack.",
-                texturepacker: "Texture › Png Opt Level",
                 control: integer(0.0, 9.0, 1.0),
             },
             Field {
                 path: &["concurrency"],
                 label: "Jobs",
                 help: "Images decoded, and pages encoded, at once.",
-                texturepacker: "",
                 control: integer(1.0, 64.0, 1.0),
             },
         ],
@@ -404,13 +371,6 @@ impl Form {
         let indent = [LABEL_WIDTH, 4.0, 0.0, 0.0];
         if !field.help.is_empty() {
             ffi::add(row, indented(note(field.help, 0.66), indent));
-        }
-        if !field.texturepacker.is_empty() {
-            let reference = ffi::label(&format!("TexturePacker   {}", field.texturepacker));
-            ffi::wrap(reference);
-            ffi::set_text_size(reference, 11.0);
-            ffi::set_opacity(reference, 0.5);
-            ffi::add(row, indented(reference, [LABEL_WIDTH, 1.0, 0.0, 0.0]));
         }
         let issue = indented(note("", 1.0), indent);
         ffi::set_text_color(issue, ffi::theme_color(raven::R_COLOR_DANGER));
@@ -575,13 +535,15 @@ impl Form {
     }
 }
 
-/// A section that folds under its bold name; what it holds comes back.
+/// A section that folds under its bold name; what it holds comes back. The body is
+/// padded away from the title, so the fields do not start flush under it.
 fn fold(title: &str) -> (Rid, Rid) {
     let expander = ffi::create(raven::R_WIDGET_EXPANDER);
     let title = raven::cstr(title);
     unsafe { raven::Rexpander_set_title(expander, title.as_ptr()) };
     let body = ffi::create(raven::R_WIDGET_VBOX);
     ffi::set_spacing(body, 14.0);
+    ffi::padding(body, 16.0, 8.0, 4.0, 2.0);
     ffi::add(expander, body);
     (expander, body)
 }
