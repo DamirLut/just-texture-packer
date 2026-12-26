@@ -1,0 +1,151 @@
+[
+  {
+    "version": "0.0.0",
+    "config": {
+      "include": [
+        "**/*.png",
+        "**/*.{jpg,jpeg,webp,gif,avif}"
+      ],
+      "exclude": [
+        "**/.*/**",
+        "**/.*"
+      ],
+      "output": {
+        "dir": ".",
+        "name": "atlas"
+      },
+      "atlas": {
+        "maxWidth": 2048,
+        "maxHeight": 2048,
+        "powerOfTwo": true,
+        "padding": 2,
+        "extrude": 1,
+        "allowRotation": false,
+        "sort": "area-desc",
+        "maxPages": 32,
+        "pageNaming": "{name}{page}.png"
+      },
+      "crop": {
+        "mode": "auto",
+        "threshold": 1,
+        "animations": "union"
+      },
+      "encode": {
+        "format": "png",
+        "png": {
+          "compressionLevel": 9,
+          "palette": false,
+          "quality": 100,
+          "effort": 8,
+          "dither": 0
+        }
+      },
+      "naming": {
+        "template": "{path}",
+        "frameTemplate": "{name}_{index:03}"
+      },
+      "animations": {
+        "auto": true,
+        "animatedFiles": true,
+        "sequences": true,
+        "sequencePattern": "^(?<name>.+?)[-_ .]?(?<index>\\d+)$",
+        "minSequenceLength": 2,
+        "defaultFrameDuration": 100
+      },
+      "manifests": [
+        {
+          "format": "pixi"
+        }
+      ],
+      "concurrency": 8
+    },
+    "parts": [
+      "a.png:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "b/c.png:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    ],
+    "expected": "f1a5c4a6044eca324b23c5410eebb20eacdd9a7f46bfe5786155170efe76e361"
+  },
+  {
+    "version": "1.2.3",
+    "config": {
+      "output": {
+        "dir": "out",
+        "name": "sheet"
+      },
+      "atlas": {
+        "maxWidth": 512,
+        "padding": 0,
+        "sort": "name",
+        "pageNaming": "{name}-{page}.png"
+      },
+      "crop": {
+        "threshold": 7
+      },
+      "animations": {
+        "defaultFrameDuration": 33.333,
+        "minSequenceLength": 4
+      },
+      "naming": {
+        "template": "{name}",
+        "frameTemplate": "{name}.{index}"
+      },
+      "manifests": [
+        {
+          "format": "pixi",
+          "version": 8
+        },
+        {
+          "format": "pixi",
+          "file": "extra.json",
+          "includeAnimations": false
+        }
+      ],
+      "concurrency": 3
+    },
+    "parts": [
+      "a.png:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "b/c.png:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    ],
+    "expected": "a9666c2deae56b73fb0989a22b4dfa73cd7341ddc3db3aa38ae36eacd8852c7e"
+  },
+  {
+    "version": "0.0.0",
+    "config": {
+      "output": {
+        "dir": "out",
+        "name": "sheet"
+      },
+      "atlas": {
+        "maxWidth": 512,
+        "padding": 0,
+        "sort": "name",
+        "pageNaming": "{name}-{page}.png"
+      },
+      "crop": {
+        "threshold": 7
+      },
+      "animations": {
+        "defaultFrameDuration": 33.333,
+        "minSequenceLength": 4
+      },
+      "naming": {
+        "template": "{name}",
+        "frameTemplate": "{name}.{index}"
+      },
+      "manifests": [
+        {
+          "format": "pixi",
+          "version": 8
+        },
+        {
+          "format": "pixi",
+          "file": "extra.json",
+          "includeAnimations": false
+        }
+      ],
+      "concurrency": 3
+    },
+    "parts": [],
+    "expected": "c4f899dcb77cb6dd7ae4fc7ab1afabd81b4543303abe8c8e0e892d3ed719f657"
+  }
+]

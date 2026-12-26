@@ -1,0 +1,4 @@
+input  <ROOT>/assets
+output <ROOT>/cfg
+error Sprite "big" (100x100) does not fit into 50x50
+hint: Increase atlas.maxWidth/maxHeight or enable atlas.allowRotation.

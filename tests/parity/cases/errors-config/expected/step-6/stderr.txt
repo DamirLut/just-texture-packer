@@ -1,0 +1,3 @@
+error Invalid configuration in <ROOT>/cfg/bad-enum.json:
+  • atlas.sort: unknown value "size", expected one of "area-desc", "height-desc", "width-desc", "name"
+hint: Check the config schema in README.md.

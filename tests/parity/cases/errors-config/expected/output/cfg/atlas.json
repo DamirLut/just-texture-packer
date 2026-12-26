@@ -1,0 +1,40 @@
+{
+  "frames": {
+    "a": {
+      "frame": {
+        "x": 1,
+        "y": 1,
+        "w": 8,
+        "h": 8
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 8
+      },
+      "sourceSize": {
+        "w": 8,
+        "h": 8
+      }
+    }
+  },
+  "meta": {
+    "app": "just-texture-packer",
+    "version": "8",
+    "image": "atlas.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 16,
+      "h": 16
+    },
+    "scale": "1",
+    "hash": "5d11aebe76720c3abfc0a8136b2484acbcf5cd3aff279819421bea6b160cc026",
+    "generated": [
+      "atlas.png",
+      "atlas.json"
+    ]
+  }
+}

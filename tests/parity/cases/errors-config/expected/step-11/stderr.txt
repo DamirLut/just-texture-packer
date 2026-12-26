@@ -1,0 +1,4 @@
+input  <ROOT>/assets
+output <ROOT>/cfg
+error Unknown manifest format "godot"
+hint: Available formats: pixi

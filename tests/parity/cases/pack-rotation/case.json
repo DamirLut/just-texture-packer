@@ -1,0 +1,21 @@
+{
+  "name": "pack-rotation",
+  "steps": [
+    {
+      "args": [
+        "pack",
+        "assets"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "--max-size",
+        "48"
+      ]
+    }
+  ],
+  "pixelTolerance": 0,
+  "skipOutputContent": false
+}

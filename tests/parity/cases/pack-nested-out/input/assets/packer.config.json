@@ -1,0 +1,9 @@
+{
+  "output": {
+    "dir": "sprites",
+    "name": "atlas"
+  },
+  "atlas": {
+    "powerOfTwo": false
+  }
+}

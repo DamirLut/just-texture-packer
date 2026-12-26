@@ -1,0 +1,28 @@
+{
+  "name": "name-collision",
+  "steps": [
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-o",
+        "out"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-c",
+        "cfg/no-index.json"
+      ],
+      "add": [
+        "assets/c_1.png",
+        "assets/c_2.png",
+        "cfg/no-index.json"
+      ]
+    }
+  ],
+  "pixelTolerance": 0,
+  "skipOutputContent": false
+}

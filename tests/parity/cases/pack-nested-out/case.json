@@ -1,0 +1,26 @@
+{
+  "name": "pack-nested-out",
+  "steps": [
+    {
+      "args": [
+        "pack",
+        "assets"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "--check"
+      ]
+    }
+  ],
+  "pixelTolerance": 0,
+  "skipOutputContent": false
+}

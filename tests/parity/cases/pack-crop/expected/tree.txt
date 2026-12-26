@@ -1,0 +1,6 @@
+assets/fade.gif
+assets/ghost.png
+assets/packer.config.json
+assets/soft.png
+out/atlas.json
+out/atlas.png

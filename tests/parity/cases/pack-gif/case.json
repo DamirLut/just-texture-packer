@@ -1,0 +1,25 @@
+{
+  "name": "pack-gif",
+  "steps": [
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-o",
+        "out",
+        "--json"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-o",
+        "out",
+        "--no-trim"
+      ]
+    }
+  ],
+  "pixelTolerance": 0,
+  "skipOutputContent": false
+}

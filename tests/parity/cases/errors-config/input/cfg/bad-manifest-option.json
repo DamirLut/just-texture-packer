@@ -1,0 +1,8 @@
+{
+  "manifests": [
+    {
+      "format": "pixi",
+      "version": 3
+    }
+  ]
+}

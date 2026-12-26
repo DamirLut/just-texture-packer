@@ -1,0 +1,31 @@
+{
+  "rootDir": "<ROOT>/assets",
+  "outDir": "<ROOT>/out",
+  "configPath": "<ROOT>/assets/packer.config.json",
+  "sprites": 2,
+  "animations": 1,
+  "frames": 5,
+  "pages": [
+    {
+      "file": "atlas.png",
+      "width": 63,
+      "height": 26,
+      "bytes": <N>,
+      "frames": 5
+    }
+  ],
+  "manifests": [
+    "atlas.json"
+  ],
+  "sourceBytes": 628,
+  "atlasBytes": <N>,
+  "hash": "<HASH>",
+  "durationMs": <MS>,
+  "warnings": [],
+  "dryRun": false,
+  "written": [
+    "atlas.png",
+    "atlas.json"
+  ],
+  "removed": []
+}

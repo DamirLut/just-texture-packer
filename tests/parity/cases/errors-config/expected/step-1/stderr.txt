@@ -1,0 +1,1 @@
+error Cannot load config <ROOT>/cfg/bad.json: <REASON>

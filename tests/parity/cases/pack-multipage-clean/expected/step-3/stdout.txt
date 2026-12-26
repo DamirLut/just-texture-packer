@@ -1,0 +1,48 @@
+{
+  "rootDir": "<ROOT>/assets",
+  "outDir": "<ROOT>/out",
+  "configPath": "<ROOT>/assets/packer.config.json",
+  "sprites": 10,
+  "animations": 0,
+  "frames": 10,
+  "pages": [
+    {
+      "file": "atlas.png",
+      "width": 64,
+      "height": 64,
+      "bytes": <N>,
+      "frames": 4
+    },
+    {
+      "file": "atlas-2.png",
+      "width": 64,
+      "height": 64,
+      "bytes": <N>,
+      "frames": 4
+    },
+    {
+      "file": "atlas-3.png",
+      "width": 64,
+      "height": 32,
+      "bytes": <N>,
+      "frames": 2
+    }
+  ],
+  "manifests": [
+    "atlas.json",
+    "atlas-2.json",
+    "atlas-3.json"
+  ],
+  "sourceBytes": 1470,
+  "atlasBytes": <N>,
+  "hash": "<HASH>",
+  "durationMs": <MS>,
+  "warnings": [],
+  "dryRun": false,
+  "written": [],
+  "removed": [],
+  "check": {
+    "ok": true,
+    "differences": []
+  }
+}

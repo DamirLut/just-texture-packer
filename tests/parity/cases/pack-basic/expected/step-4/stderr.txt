@@ -1,0 +1,9 @@
+input  <ROOT>/assets
+• codec  <CODEC>
+output <ROOT>/out
+dry run: nothing written
+✓ packed 7 frames · 2 sprites · 2 animations · 1 page → out
+  atlas.png  128×32 · <SIZE>  (7 frames)
+  atlas.json
+  source <SIZE> → atlas <SIZE> (<PCT>) · <MS> ms
+  dry run — no files written

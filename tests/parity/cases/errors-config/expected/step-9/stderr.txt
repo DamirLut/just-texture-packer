@@ -1,0 +1,3 @@
+error Invalid configuration in <ROOT>/cfg/float-int.json:
+  • atlas.padding: expected an integer, got 2.5
+hint: Check the config schema in README.md.

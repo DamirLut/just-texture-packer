@@ -1,0 +1,4 @@
+input  <ROOT>/anim
+output <ROOT>/cfg
+error Animation "walk" (3 frames) does not fit onto a single page
+hint: Increase atlas.maxWidth/maxHeight, or set animations.auto = false.

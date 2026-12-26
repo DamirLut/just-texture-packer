@@ -1,0 +1,45 @@
+{
+  "name": "pack-multipage-clean",
+  "steps": [
+    {
+      "args": [
+        "pack",
+        "assets"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "--clean"
+      ],
+      "remove": [
+        "assets/block_08.png",
+        "assets/block_09.png",
+        "assets/block_10.png",
+        "assets/block_11.png"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "--clean"
+      ],
+      "add": [
+        "assets/block_12.png",
+        "assets/block_13.png"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "--json",
+        "--check"
+      ]
+    }
+  ],
+  "pixelTolerance": 0,
+  "skipOutputContent": false
+}

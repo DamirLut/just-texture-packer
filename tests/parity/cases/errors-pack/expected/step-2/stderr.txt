@@ -1,0 +1,3 @@
+input  <ROOT>/broken
+output <ROOT>/out
+error Cannot read fake.png: <REASON>

@@ -1,0 +1,58 @@
+{
+  "include": [
+    "**/*.png",
+    "**/*.{jpg,jpeg,webp,gif,avif}"
+  ],
+  "exclude": [
+    "**/.*/**",
+    "**/.*"
+  ],
+  "output": {
+    "dir": "./atlas",
+    "name": "atlas"
+  },
+  "atlas": {
+    "maxWidth": 2048,
+    "maxHeight": 2048,
+    "powerOfTwo": true,
+    "padding": 2,
+    "extrude": 1,
+    "allowRotation": false,
+    "sort": "area-desc",
+    "maxPages": 32,
+    "pageNaming": "{name}{page}.png"
+  },
+  "crop": {
+    "mode": "auto",
+    "threshold": 1,
+    "animations": "union"
+  },
+  "encode": {
+    "format": "png",
+    "png": {
+      "compressionLevel": 9,
+      "palette": false,
+      "quality": 100,
+      "effort": 8,
+      "dither": 0
+    }
+  },
+  "naming": {
+    "template": "{path}",
+    "frameTemplate": "{name}_{index:03}"
+  },
+  "animations": {
+    "auto": true,
+    "animatedFiles": true,
+    "sequences": true,
+    "sequencePattern": "^(?<name>.+?)[-_ .]?(?<index>\\d+)$",
+    "minSequenceLength": 2,
+    "defaultFrameDuration": 100
+  },
+  "manifests": [
+    {
+      "format": "pixi",
+      "version": 8
+    }
+  ]
+}

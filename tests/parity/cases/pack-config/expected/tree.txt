@@ -1,0 +1,12 @@
+assets/hero/idle.gif
+assets/hero/run_001.png
+assets/hero/run_002.png
+assets/hero/run_003.png
+assets/packer.config.json
+assets/ui/button.png
+out/sprites-2.json
+out/sprites-2.png
+out/sprites.json
+out/sprites.png
+out3/x.json
+out3/x.png

@@ -1,0 +1,71 @@
+{
+  "name": "cli-meta",
+  "steps": [
+    {
+      "args": []
+    },
+    {
+      "args": [
+        "help"
+      ]
+    },
+    {
+      "args": [
+        "--version"
+      ]
+    },
+    {
+      "args": [
+        "frobnicate"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "--nope"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "-z"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "--out"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "--padding",
+        "abc"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "--padding",
+        "-1"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "--max-size",
+        "12"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "--",
+        "--weird-dir"
+      ]
+    }
+  ],
+  "pixelTolerance": 0,
+  "skipOutputContent": false
+}

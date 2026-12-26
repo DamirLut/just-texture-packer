@@ -1,0 +1,8 @@
+input  <ROOT>/assets
+output <ROOT>/out
+✓ packed 5 frames · 5 sprites · 1 page → out
+  sprites.png  32×92 · <SIZE>  (5 frames)
+  sprites.json
+  source <SIZE> → atlas <SIZE> (<PCT>) · <MS> ms
+  wrote 2 files
+warning crop.mode = none: transparent borders are kept

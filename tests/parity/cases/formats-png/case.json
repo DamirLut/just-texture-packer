@@ -1,0 +1,13 @@
+{
+  "name": "formats-png",
+  "steps": [
+    {
+      "args": [
+        "pack",
+        "assets"
+      ]
+    }
+  ],
+  "pixelTolerance": 0,
+  "skipOutputContent": false
+}

@@ -1,0 +1,7 @@
+error Invalid configuration in <ROOT>/cfg/multi.json:
+  • output.name: must not be empty
+  • atlas.maxWidth: must be at least 16, got 1
+  • atlas.allowRotation: expected a boolean, got "yes"
+  • crop.threshold: must be at most 255, got 999
+  • concurrency: must be at least 1, got 0
+hint: Check the config schema in README.md.

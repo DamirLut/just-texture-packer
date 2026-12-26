@@ -1,0 +1,9 @@
+assets/hero#1.png
+assets/hero#2.png
+assets/idle.gif
+assets/packer.config.json
+assets/walk#01.png
+assets/walk#02.png
+assets/walk#03.png
+out/sheet.png
+out/sheet/data.json

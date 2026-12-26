@@ -1,0 +1,6 @@
+assets/baseline.jpg
+assets/grey.jpg
+assets/progressive.jpg
+assets/tinted.png
+out/atlas.json
+out/atlas.png

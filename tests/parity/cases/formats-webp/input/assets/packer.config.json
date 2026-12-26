@@ -1,0 +1,8 @@
+{
+  "output": {
+    "dir": "../out"
+  },
+  "atlas": {
+    "powerOfTwo": false
+  }
+}

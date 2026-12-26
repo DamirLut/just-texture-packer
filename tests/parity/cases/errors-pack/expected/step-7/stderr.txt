@@ -1,0 +1,4 @@
+input  <ROOT>/blocks
+output <ROOT>/cfg
+error Content does not fit: page limit of 1 reached (sprite:block_04 and 7 more)
+hint: Increase atlas.maxPages or atlas.maxWidth/maxHeight.

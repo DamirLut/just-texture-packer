@@ -1,0 +1,15 @@
+{
+  "name": "formats-jpeg",
+  "steps": [
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-o",
+        "out"
+      ]
+    }
+  ],
+  "pixelTolerance": 0,
+  "skipOutputContent": false
+}

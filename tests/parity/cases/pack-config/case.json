@@ -1,0 +1,51 @@
+{
+  "name": "pack-config",
+  "steps": [
+    {
+      "args": [
+        "pack",
+        "assets"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "--trim",
+        "--max-size",
+        "48×48",
+        "--padding",
+        "3",
+        "--extrude",
+        "2"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "--no-animations",
+        "--extrude",
+        "0"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-c",
+        "assets/packer.config.json",
+        "-o",
+        "out3",
+        "--name",
+        "x",
+        "-f",
+        "pixi",
+        "-j",
+        "1"
+      ]
+    }
+  ],
+  "pixelTolerance": 0,
+  "skipOutputContent": false
+}

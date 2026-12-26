@@ -1,0 +1,3 @@
+input  <ROOT>/assets
+output <ROOT>/cfg
+error animations.sequencePattern must contain named groups "name" and "index", got "^\d+$"

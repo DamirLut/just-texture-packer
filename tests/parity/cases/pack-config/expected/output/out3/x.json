@@ -1,0 +1,163 @@
+{
+  "frames": {
+    "hero/idle-f00": {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 10,
+        "h": 12
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 10,
+        "h": 12
+      },
+      "sourceSize": {
+        "w": 10,
+        "h": 12
+      }
+    },
+    "hero/idle-f01": {
+      "frame": {
+        "x": 0,
+        "y": 12,
+        "w": 10,
+        "h": 12
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 10,
+        "h": 12
+      },
+      "sourceSize": {
+        "w": 10,
+        "h": 12
+      }
+    },
+    "hero/run-f00": {
+      "frame": {
+        "x": 0,
+        "y": 24,
+        "w": 16,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 16,
+        "h": 16
+      }
+    },
+    "hero/run-f01": {
+      "frame": {
+        "x": 10,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 16,
+        "h": 16
+      }
+    },
+    "hero/run-f02": {
+      "frame": {
+        "x": 0,
+        "y": 40,
+        "w": 16,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 16,
+        "h": 16
+      }
+    },
+    "ui/button": {
+      "frame": {
+        "x": 0,
+        "y": 56,
+        "w": 32,
+        "h": 32
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "sourceSize": {
+        "w": 32,
+        "h": 32
+      }
+    }
+  },
+  "meta": {
+    "app": "just-texture-packer",
+    "version": "8",
+    "image": "x.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 32,
+      "h": 88
+    },
+    "scale": "1",
+    "hash": "151c071df13b5c7c6ea863aaf38e20e7308e5e67b59988db816ec1e724db573d",
+    "generated": [
+      "x.png",
+      "x.json"
+    ],
+    "animations": {
+      "hero/idle": {
+        "frames": 2,
+        "duration": 160,
+        "fps": 12.5
+      },
+      "hero/run": {
+        "frames": 3,
+        "duration": 300,
+        "fps": 10
+      }
+    }
+  },
+  "animations": {
+    "hero/idle": [
+      "hero/idle-f00",
+      "hero/idle-f01"
+    ],
+    "hero/run": [
+      "hero/run-f00",
+      "hero/run-f01",
+      "hero/run-f02"
+    ]
+  }
+}

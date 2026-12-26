@@ -1,0 +1,4 @@
+deep/nested/dir/packer.config.json
+game/packer.config.json
+other/packer.config.json
+packer.config.json

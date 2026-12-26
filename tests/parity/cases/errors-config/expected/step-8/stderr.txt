@@ -1,0 +1,3 @@
+error Invalid configuration in <ROOT>/cfg/empty-array.json:
+  • include: must not be empty
+hint: Check the config schema in README.md.

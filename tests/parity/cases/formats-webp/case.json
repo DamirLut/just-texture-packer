@@ -1,0 +1,14 @@
+{
+  "name": "formats-webp",
+  "steps": [
+    {
+      "args": [
+        "pack",
+        "assets",
+        "--json"
+      ]
+    }
+  ],
+  "pixelTolerance": 0,
+  "skipOutputContent": false
+}

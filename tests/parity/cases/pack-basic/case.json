@@ -1,0 +1,76 @@
+{
+  "name": "pack-basic",
+  "steps": [
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-o",
+        "out"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-o",
+        "out",
+        "--json"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-o",
+        "out",
+        "--check"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-o",
+        "out",
+        "--check"
+      ],
+      "add": [
+        "assets/ui/extra.png"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-o",
+        "out",
+        "--dry-run",
+        "-v"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-o",
+        "out",
+        "-q",
+        "--json"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-o",
+        "out",
+        "--dry-run",
+        "--check",
+        "-v"
+      ]
+    }
+  ],
+  "pixelTolerance": 0,
+  "skipOutputContent": false
+}

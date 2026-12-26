@@ -1,0 +1,13 @@
+{
+  "name": "pack-anim-options",
+  "steps": [
+    {
+      "args": [
+        "pack",
+        "assets"
+      ]
+    }
+  ],
+  "pixelTolerance": 0,
+  "skipOutputContent": false
+}

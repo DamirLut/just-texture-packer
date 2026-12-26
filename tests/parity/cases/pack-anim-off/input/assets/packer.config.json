@@ -1,0 +1,8 @@
+{
+  "output": {
+    "dir": "../out"
+  },
+  "animations": {
+    "auto": false
+  }
+}

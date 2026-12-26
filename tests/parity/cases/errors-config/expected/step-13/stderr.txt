@@ -1,0 +1,3 @@
+error Invalid configuration in <ROOT>/cfg/manifest-empty-name.json:
+  • manifests.0.format: must not be empty
+hint: Check the config schema in README.md.

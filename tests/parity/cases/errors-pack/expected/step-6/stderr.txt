@@ -1,0 +1,4 @@
+input  <ROOT>/assets/empty
+output <ROOT>/out
+error No images found in <ROOT>/assets/empty
+hint: Include patterns: **/*.png, <IMAGE_INCLUDE>

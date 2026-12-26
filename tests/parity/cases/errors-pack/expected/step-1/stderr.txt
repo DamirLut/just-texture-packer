@@ -1,0 +1,2 @@
+error Input directory not found: <ROOT>/assets/big.png
+hint: Pass an existing folder: jtp pack ./assets

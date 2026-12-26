@@ -1,0 +1,12 @@
+{
+  "output": {
+    "dir": "../out"
+  },
+  "atlas": {
+    "powerOfTwo": false
+  },
+  "crop": {
+    "threshold": 100,
+    "animations": "per-frame"
+  }
+}

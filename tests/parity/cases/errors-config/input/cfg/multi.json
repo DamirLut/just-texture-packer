@@ -1,0 +1,13 @@
+{
+  "atlas": {
+    "maxWidth": 1,
+    "allowRotation": "yes"
+  },
+  "concurrency": 0,
+  "output": {
+    "name": ""
+  },
+  "crop": {
+    "threshold": 999
+  }
+}

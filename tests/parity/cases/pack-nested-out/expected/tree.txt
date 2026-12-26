@@ -1,0 +1,7 @@
+assets/.hidden.png
+assets/a.png
+assets/packer.config.json
+assets/sprites/atlas.json
+assets/sprites/atlas.png
+assets/sub/.dot.png
+assets/sub/b.png

@@ -1,0 +1,2 @@
+error Input directory not found: <ROOT>/nope
+hint: Pass an existing folder: jtp pack ./assets

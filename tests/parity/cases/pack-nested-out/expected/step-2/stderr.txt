@@ -1,0 +1,7 @@
+input  <ROOT>/assets
+output <ROOT>/assets/sprites
+✓ packed 2 frames · 2 sprites · 1 page → assets/sprites
+  atlas.png  8×21 · <SIZE>  (2 frames)
+  atlas.json
+  source <SIZE> → atlas <SIZE> (<PCT>) · <MS> ms
+  ✓ artifacts are up to date

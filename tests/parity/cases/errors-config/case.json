@@ -1,0 +1,143 @@
+{
+  "name": "errors-config",
+  "steps": [
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-c",
+        "cfg/missing.json"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-c",
+        "cfg/bad.json"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-c",
+        "cfg/not-object.json"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-c",
+        "cfg/wrong-type.json"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-c",
+        "cfg/too-small.json"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-c",
+        "cfg/too-big.json"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-c",
+        "cfg/bad-enum.json"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-c",
+        "cfg/empty-string.json"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-c",
+        "cfg/empty-array.json"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-c",
+        "cfg/float-int.json"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-c",
+        "cfg/bad-format.json"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-c",
+        "cfg/bad-manifest.json"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-c",
+        "cfg/bad-manifest-option.json"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-c",
+        "cfg/manifest-empty-name.json"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-c",
+        "cfg/bad-pattern.json"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-c",
+        "cfg/no-groups.json"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-c",
+        "cfg/multi.json"
+      ]
+    }
+  ],
+  "pixelTolerance": 0,
+  "skipOutputContent": false
+}

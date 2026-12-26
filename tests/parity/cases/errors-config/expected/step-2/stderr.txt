@@ -1,0 +1,7 @@
+input  <ROOT>/assets
+output <ROOT>/cfg
+✓ packed 1 frame · 1 sprite · 1 page → cfg
+  atlas.png  16×16 · <SIZE>  (1 frames)
+  atlas.json
+  source <SIZE> → atlas <SIZE> (<PCT>) · <MS> ms
+  wrote 2 files

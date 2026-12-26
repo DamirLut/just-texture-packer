@@ -1,0 +1,4 @@
+input  <ROOT>/assets
+output <ROOT>/cfg
+error No images found in <ROOT>/assets
+hint: Include patterns: **/*.jpg

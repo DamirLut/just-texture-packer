@@ -1,0 +1,23 @@
+{
+  "output": {
+    "dir": "../out",
+    "name": "sheet"
+  },
+  "atlas": {
+    "powerOfTwo": false
+  },
+  "animations": {
+    "animatedFiles": false,
+    "sequencePattern": "^(?<name>.+)#(?<index>\\d+)$",
+    "minSequenceLength": 3,
+    "defaultFrameDuration": 40
+  },
+  "manifests": [
+    {
+      "format": "pixi",
+      "file": "sheet/data.json",
+      "version": 7,
+      "includeAnimationMeta": false
+    }
+  ]
+}

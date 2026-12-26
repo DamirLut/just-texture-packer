@@ -1,0 +1,6 @@
+assets/anim.webp
+assets/lossless.webp
+assets/lossy.webp
+assets/packer.config.json
+out/atlas.json
+out/atlas.png

@@ -1,0 +1,8 @@
+{
+  "naming": {
+    "frameTemplate": "{name}"
+  },
+  "output": {
+    "dir": "../out2"
+  }
+}

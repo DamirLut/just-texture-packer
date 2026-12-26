@@ -1,0 +1,4 @@
+error Invalid configuration:
+  • atlas.maxWidth: must be at least 16, got 12
+  • atlas.maxHeight: must be at least 16, got 12
+hint: Check the config schema in README.md.

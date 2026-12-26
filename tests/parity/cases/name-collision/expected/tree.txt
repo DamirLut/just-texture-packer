@@ -1,0 +1,6 @@
+assets/a.jpg
+assets/a.png
+assets/b.png
+assets/c_1.png
+assets/c_2.png
+cfg/no-index.json

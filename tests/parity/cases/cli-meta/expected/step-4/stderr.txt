@@ -1,0 +1,2 @@
+error Unknown flag --nope
+hint: Run `jtp --help` for the list of flags.

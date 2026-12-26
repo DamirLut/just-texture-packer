@@ -1,0 +1,20 @@
+{
+  "name": "pack-crop",
+  "steps": [
+    {
+      "args": [
+        "pack",
+        "assets"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "--no-trim"
+      ]
+    }
+  ],
+  "pixelTolerance": 0,
+  "skipOutputContent": false
+}

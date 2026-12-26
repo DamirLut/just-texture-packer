@@ -1,0 +1,10 @@
+assets/packer.config.json
+assets/portrait.png
+assets/square.png
+assets/tall-a.png
+assets/tall-b.png
+assets/wide.png
+out/atlas-2.json
+out/atlas-2.png
+out/atlas.json
+out/atlas.png

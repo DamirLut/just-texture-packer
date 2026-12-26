@@ -1,0 +1,60 @@
+{
+  "frames": {
+    "a": {
+      "frame": {
+        "x": 1,
+        "y": 15,
+        "w": 4,
+        "h": 5
+      },
+      "rotated": false,
+      "trimmed": true,
+      "spriteSourceSize": {
+        "x": 2,
+        "y": 1,
+        "w": 4,
+        "h": 5
+      },
+      "sourceSize": {
+        "w": 8,
+        "h": 8
+      }
+    },
+    "sub/b": {
+      "frame": {
+        "x": 1,
+        "y": 1,
+        "w": 6,
+        "h": 10
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 10
+      },
+      "sourceSize": {
+        "w": 6,
+        "h": 10
+      }
+    }
+  },
+  "meta": {
+    "app": "just-texture-packer",
+    "version": "8",
+    "image": "atlas.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 8,
+      "h": 21
+    },
+    "scale": "1",
+    "hash": "ec13c8fac564749955c1a33e8bffc9ba5e65ff83e5b4ed4521f9278d686e1cbd",
+    "generated": [
+      "atlas.png",
+      "atlas.json"
+    ]
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "name": "init",
+  "steps": [
+    {
+      "args": [
+        "init",
+        "game",
+        "--json"
+      ]
+    },
+    {
+      "args": [
+        "init",
+        "game",
+        "--json"
+      ]
+    },
+    {
+      "args": [
+        "init",
+        "game",
+        "--json",
+        "--force"
+      ]
+    },
+    {
+      "args": [
+        "init",
+        "other",
+        "--json"
+      ]
+    },
+    {
+      "args": [
+        "init",
+        "--json"
+      ]
+    },
+    {
+      "args": [
+        "init",
+        "deep/nested/dir",
+        "--json"
+      ]
+    }
+  ],
+  "pixelTolerance": 0,
+  "skipOutputContent": true
+}

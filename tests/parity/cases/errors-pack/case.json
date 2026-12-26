@@ -1,0 +1,91 @@
+{
+  "name": "errors-pack",
+  "steps": [
+    {
+      "args": [
+        "pack",
+        "nope"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets/big.png"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "broken",
+        "-o",
+        "out"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-c",
+        "cfg/tiny.json"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "anim",
+        "-c",
+        "cfg/tiny.json"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-c",
+        "cfg/jpg-only.json"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets/empty",
+        "-o",
+        "out"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "blocks",
+        "-c",
+        "cfg/one-page.json"
+      ],
+      "add": [
+        "blocks/block_00.png",
+        "blocks/block_01.png",
+        "blocks/block_02.png",
+        "blocks/block_03.png",
+        "blocks/block_04.png",
+        "blocks/block_05.png",
+        "blocks/block_06.png",
+        "blocks/block_07.png",
+        "blocks/block_08.png",
+        "blocks/block_09.png",
+        "blocks/block_10.png",
+        "blocks/block_11.png"
+      ]
+    },
+    {
+      "args": [
+        "pack",
+        "assets",
+        "-c",
+        "cfg/default.json",
+        "--max-size",
+        "50"
+      ]
+    }
+  ],
+  "pixelTolerance": 0,
+  "skipOutputContent": false
+}

@@ -1,0 +1,4 @@
+input  <ROOT>/assets
+output <ROOT>/out
+error Duplicate frame name "a" (a.jpg and a.png)
+hint: Adjust naming.template / naming.frameTemplate (animation frames must include {index}).

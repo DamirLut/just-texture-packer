@@ -1,0 +1,31 @@
+{
+  "rootDir": "<ROOT>/assets",
+  "outDir": "<ROOT>/out",
+  "configPath": null,
+  "sprites": 1,
+  "animations": 7,
+  "frames": 20,
+  "pages": [
+    {
+      "file": "atlas.png",
+      "width": 128,
+      "height": 32,
+      "bytes": <N>,
+      "frames": 20
+    }
+  ],
+  "manifests": [
+    "atlas.json"
+  ],
+  "sourceBytes": 1854,
+  "atlasBytes": <N>,
+  "hash": "<HASH>",
+  "durationMs": <MS>,
+  "warnings": [],
+  "dryRun": false,
+  "written": [
+    "atlas.png",
+    "atlas.json"
+  ],
+  "removed": []
+}

@@ -1,0 +1,10 @@
+assets/accumulate.gif
+assets/delays.gif
+assets/local-palette.gif
+assets/offset-start.gif
+assets/opaque-restore.gif
+assets/restore-bg.gif
+assets/restore-prev.gif
+assets/single.gif
+out/atlas.json
+out/atlas.png

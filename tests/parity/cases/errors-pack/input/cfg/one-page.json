@@ -1,0 +1,13 @@
+{
+  "atlas": {
+    "maxWidth": 64,
+    "maxHeight": 64,
+    "powerOfTwo": false,
+    "padding": 0,
+    "extrude": 0,
+    "maxPages": 1
+  },
+  "animations": {
+    "auto": false
+  }
+}

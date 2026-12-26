@@ -1,0 +1,3 @@
+error Invalid configuration in <ROOT>/cfg/bad-format.json:
+  • encode.format: expected "png", got "webp"
+hint: Check the config schema in README.md.

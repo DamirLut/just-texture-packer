@@ -1,0 +1,7 @@
+input  <ROOT>/assets
+output <ROOT>/out
+✓ packed 6 frames · 1 sprite · 2 animations · 1 page → out
+  atlas.png  128×32 · <SIZE>  (6 frames)
+  atlas.json
+  source <SIZE> → atlas <SIZE> (<PCT>) · <MS> ms
+  wrote 2 files

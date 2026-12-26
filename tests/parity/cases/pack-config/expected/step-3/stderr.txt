@@ -1,0 +1,8 @@
+input  <ROOT>/assets
+output <ROOT>/out3
+✓ packed 6 frames · 1 sprite · 2 animations · 1 page → out3
+  x.png  32×88 · <SIZE>  (6 frames)
+  x.json
+  source <SIZE> → atlas <SIZE> (<PCT>) · <MS> ms
+  wrote 2 files
+warning crop.mode = none: transparent borders are kept

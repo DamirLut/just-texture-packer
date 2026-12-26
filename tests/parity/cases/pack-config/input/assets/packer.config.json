@@ -1,0 +1,20 @@
+{
+  "output": {
+    "dir": "../out",
+    "name": "sprites"
+  },
+  "atlas": {
+    "powerOfTwo": false,
+    "padding": 0,
+    "extrude": 0,
+    "sort": "name"
+  },
+  "naming": {
+    "template": "{dir}/{name}",
+    "frameTemplate": "{name}-f{index:02}"
+  },
+  "crop": {
+    "mode": "none"
+  },
+  "concurrency": 2
+}

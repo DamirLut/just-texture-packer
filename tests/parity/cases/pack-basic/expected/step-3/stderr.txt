@@ -1,0 +1,11 @@
+input  <ROOT>/assets
+output <ROOT>/out
+✓ packed 7 frames · 2 sprites · 2 animations · 1 page → out
+  atlas.png  128×32 · <SIZE>  (7 frames)
+  atlas.json
+  source <SIZE> → atlas <SIZE> (<PCT>) · <MS> ms
+  ✗ artifacts are stale — sources or config changed since the last pack:
+    atlas.png: differs
+    atlas.json: differs
+error Generated files are stale (2 difference(s))
+hint: Run `jtp pack` to regenerate them.
