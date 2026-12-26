@@ -141,7 +141,7 @@ fn decode_png(bytes: &[u8], rel: &str) -> Result<Vec<(RgbaImage, f64)>, JtpError
 /// Reinterprets packed rows as `pixels` pixels of `channels` bytes each, filling RGBA through `fill`.
 fn expand(data: &[u8], pixels: usize, channels: usize, fill: impl Fn(&[u8], &mut [u8])) -> Vec<u8> {
     let mut out = vec![0; pixels * 4];
-    for (index, pixel) in out.chunks_exact_mut(4).enumerate() {
+    for (index, pixel) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
         fill(&data[index * channels..(index + 1) * channels], pixel);
     }
     out
