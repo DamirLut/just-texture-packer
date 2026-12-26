@@ -304,22 +304,19 @@ fn is_png(bytes: &[u8]) -> bool {
 fn normalize(input: &str, root: &Path) -> String {
     let real_root = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
     // The goldens speak in forward slashes and \n: Windows paths say \ where they say /,
-    // and a checkout with autocrlf hands the goldens over with \r\n.
+    // canonicalize hands its verbatim \\?\ prefix over, and a checkout with autocrlf
+    // hands the goldens back with \r\n.
+    let plain_of = |path: &Path| {
+        path.to_string_lossy()
+            .replace("\\\\?\\", "")
+            .replace(['\\', '/'], "/")
+    };
     let text = input
         .replace('\r', "")
         .replace("\\\\", "/")
         .replace('\\', "/")
-        .replace(
-            real_root
-                .to_string_lossy()
-                .replace(['\\', '/'], "/")
-                .as_str(),
-            "<ROOT>",
-        )
-        .replace(
-            root.to_string_lossy().replace(['\\', '/'], "/").as_str(),
-            "<ROOT>",
-        );
+        .replace(plain_of(&real_root).as_str(), "<ROOT>")
+        .replace(plain_of(root).as_str(), "<ROOT>");
     let patterns = &*PATTERNS;
     let text = patterns
         .root_tokens
