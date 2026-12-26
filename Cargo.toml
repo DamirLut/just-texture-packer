@@ -1,0 +1,33 @@
+[package]
+name = "just-texture-packer"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Pack a folder of images into an optimized texture atlas plus engine manifests (PixiJS first)."
+publish = false
+
+[lib]
+name = "just_texture_packer"
+path = "src/lib.rs"
+
+[[bin]]
+name = "jtp"
+path = "src/main.rs"
+
+[dependencies]
+globset = "0.4"
+image = { version = "0.25.10", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+path-clean = "1"
+pathdiff = "0.2"
+png = "0.18"
+regex = { version = "1", default-features = false, features = ["perf", "std", "unicode-gencat", "unicode-perl"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+walkdir = "2"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
