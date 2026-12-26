@@ -12,13 +12,22 @@ describe("utils", () => {
   test("expandBraces", () => {
     expect(expandBraces("**/*.png")).toEqual(["**/*.png"]);
     expect(expandBraces("**/*.{jpg,png}")).toEqual(["**/*.jpg", "**/*.png"]);
-    expect(expandBraces("a/{b,c}/d.{e,f}")).toEqual(["a/b/d.e", "a/b/d.f", "a/c/d.e", "a/c/d.f"]);
+    expect(expandBraces("a/{b,c}/d.{e,f}")).toEqual([
+      "a/b/d.e",
+      "a/b/d.f",
+      "a/c/d.e",
+      "a/c/d.f",
+    ]);
   });
 
   test("formatTemplate supports padding and unknown vars", () => {
-    expect(formatTemplate("{name}_{index:03}", { name: "run", index: 7 })).toBe("run_007");
+    expect(formatTemplate("{name}_{index:03}", { name: "run", index: 7 })).toBe(
+      "run_007",
+    );
     expect(formatTemplate("{index:02}", { index: 12 })).toBe("12");
-    expect(formatTemplate("{missing}/{name}", { name: "x" })).toBe("{missing}/x");
+    expect(formatTemplate("{missing}/{name}", { name: "x" })).toBe(
+      "{missing}/x",
+    );
   });
 
   test("stripExtension and normalizeKey", () => {
@@ -40,7 +49,12 @@ describe("utils", () => {
   });
 
   test("deepMerge merges objects and replaces arrays", () => {
-    expect(deepMerge({ a: { b: 1, c: 2 }, list: [1, 2] }, { a: { c: 3 }, list: [9] })).toEqual({
+    expect(
+      deepMerge(
+        { a: { b: 1, c: 2 }, list: [1, 2] },
+        { a: { c: 3 }, list: [9] },
+      ),
+    ).toEqual({
       a: { b: 1, c: 3 },
       list: [9],
     });
@@ -64,14 +78,31 @@ describe("utils", () => {
       { name: "a", width: 10, height: 10 },
       { name: "c", width: 20, height: 5 },
     ];
-    expect(sortBySize(items, "area-desc").map((item) => item.name)).toEqual(["c", "a", "b"]);
-    expect(sortBySize(items, "name").map((item) => item.name)).toEqual(["a", "b", "c"]);
+    expect(sortBySize(items, "area-desc").map((item) => item.name)).toEqual([
+      "c",
+      "a",
+      "b",
+    ]);
+    expect(sortBySize(items, "name").map((item) => item.name)).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
   });
 });
 
 describe("cli args", () => {
   test("parses command, positional and flags", () => {
-    const parsed = parseArgs(["pack", "./assets", "--out", "dist", "--format", "pixi", "-j", "4"]);
+    const parsed = parseArgs([
+      "pack",
+      "./assets",
+      "--out",
+      "dist",
+      "--format",
+      "pixi",
+      "-j",
+      "4",
+    ]);
     expect(parsed.command).toBe("pack");
     expect(parsed.positionals).toEqual(["./assets"]);
     expect(parsed.flags.out).toBe("dist");
@@ -80,7 +111,12 @@ describe("cli args", () => {
   });
 
   test("supports negation and =", () => {
-    const parsed = parseArgs(["pack", "--no-trim", "--max-size=512x256", "--dry-run"]);
+    const parsed = parseArgs([
+      "pack",
+      "--no-trim",
+      "--max-size=512x256",
+      "--dry-run",
+    ]);
     expect(parsed.flags.crop).toBe(false);
     expect(parsed.flags.maxWidth).toBe(512);
     expect(parsed.flags.maxHeight).toBe(256);
@@ -88,7 +124,14 @@ describe("cli args", () => {
   });
 
   test("boolean flags do not swallow the next argument", () => {
-    const parsed = parseArgs(["pack", "./assets", "--dry-run", "-q", "--json", "--clean"]);
+    const parsed = parseArgs([
+      "pack",
+      "./assets",
+      "--dry-run",
+      "-q",
+      "--json",
+      "--clean",
+    ]);
     expect(parsed.flags.dryRun).toBe(true);
     expect(parsed.flags.quiet).toBe(true);
     expect(parsed.flags.json).toBe(true);

@@ -101,25 +101,25 @@ export default {
     maxWidth: 2048,
     maxHeight: 2048,
     powerOfTwo: true,
-    padding: 2,            // transparent gap between sprites
-    extrude: 1,            // replicated edge pixels (anti-bleeding)
-    allowRotation: false,  // 90° CW rotation when it saves space
-    sort: "area-desc",     // area-desc | height-desc | width-desc | name
+    padding: 2, // transparent gap between sprites
+    extrude: 1, // replicated edge pixels (anti-bleeding)
+    allowRotation: false, // 90° CW rotation when it saves space
+    sort: "area-desc", // area-desc | height-desc | width-desc | name
     maxPages: 32,
     pageNaming: "{name}{page}.png", // atlas.png, atlas-2.png, …
   },
 
   crop: {
-    mode: "auto",          // auto = trim transparent borders, none = keep as-is
-    threshold: 1,          // alpha <= threshold is transparent
-    animations: "union",   // union | per-frame (crop rect for animation frames)
+    mode: "auto", // auto = trim transparent borders, none = keep as-is
+    threshold: 1, // alpha <= threshold is transparent
+    animations: "union", // union | per-frame (crop rect for animation frames)
   },
 
   encode: {
     format: "png",
     png: {
       compressionLevel: 9,
-      palette: 256,        // false = lossless truecolour, number = quantise
+      palette: 256, // false = lossless truecolour, number = quantise
       quality: 100,
       effort: 8,
       dither: 0,
@@ -127,22 +127,20 @@ export default {
   },
 
   naming: {
-    template: "{path}",              // ui/button.png -> ui/button
+    template: "{path}", // ui/button.png -> ui/button
     frameTemplate: "{name}_{index:03}", // hero/run -> hero/run_000
   },
 
   animations: {
     auto: true,
-    animatedFiles: true,   // GIF / animated WebP -> animation
-    sequences: true,       // name_001.png, name-002.png -> animation
+    animatedFiles: true, // GIF / animated WebP -> animation
+    sequences: true, // name_001.png, name-002.png -> animation
     sequencePattern: "^(?<name>.+?)[-_ .]?(?<index>\\d+)$",
     minSequenceLength: 2,
     defaultFrameDuration: 100, // ms, used for numbered sequences
   },
 
-  manifests: [
-    { format: "pixi", file: "atlas.json", version: 8 },
-  ],
+  manifests: [{ format: "pixi", file: "atlas.json", version: 8 }],
 
   concurrency: 8,
 };
@@ -152,24 +150,24 @@ Precedence: **CLI flags > config file > defaults**. Nested objects are deep-merg
 
 ### Templates
 
-| Placeholder | Value |
-|---|---|
-| `{path}` | relative path without extension (`ui/button`) |
-| `{name}` | file name without extension (`button`), or animation name |
-| `{dir}` | parent folder (`ui`) |
-| `{ext}` | source extension (`png`) |
-| `{index}`, `{index:03}` | animation frame index, optional zero padding |
+| Placeholder             | Value                                                     |
+| ----------------------- | --------------------------------------------------------- |
+| `{path}`                | relative path without extension (`ui/button`)             |
+| `{name}`                | file name without extension (`button`), or animation name |
+| `{dir}`                 | parent folder (`ui`)                                      |
+| `{ext}`                 | source extension (`png`)                                  |
+| `{index}`, `{index:03}` | animation frame index, optional zero padding              |
 
 Frame names must be unique; the packer fails with a hint if a template collides.
 
 ### Animations
 
-| Source | Result |
-|---|---|
-| `hero/idle.gif` (8 frames) | animation `hero/idle`, frames `hero/idle_000…007`, duration from GIF delays |
-| `hero/run_001.png…003.png` | animation `hero/run`, frames `hero/run_000…002`, 100 ms per frame |
-| `ui/button.png` | sprite `ui/button` |
-| multi-frame PNGs are not split | one sprite per file |
+| Source                         | Result                                                                      |
+| ------------------------------ | --------------------------------------------------------------------------- |
+| `hero/idle.gif` (8 frames)     | animation `hero/idle`, frames `hero/idle_000…007`, duration from GIF delays |
+| `hero/run_001.png…003.png`     | animation `hero/run`, frames `hero/run_000…002`, 100 ms per frame           |
+| `ui/button.png`                | sprite `ui/button`                                                          |
+| multi-frame PNGs are not split | one sprite per file                                                         |
 
 Animation frames are packed as a unit: an animation never spans two atlas pages.
 If it cannot fit on one page you get a clear `PackError` hint instead of a broken spritesheet.
@@ -213,7 +211,9 @@ Pixi manifest (abridged):
     "format": "RGBA8888",
     "size": { "w": 32, "h": 1024 },
     "scale": "1",
-    "animations": { "hero/idle": { "frames": 2, "duration": 160, "fps": 12.5 } },
+    "animations": {
+      "hero/idle": { "frames": 2, "duration": 160, "fps": 12.5 }
+    },
     "generated": ["atlas.png", "atlas.json"],
     "hash": "…"
   }

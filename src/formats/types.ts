@@ -16,5 +16,9 @@ export interface ManifestAdapter<Options = unknown> {
   readonly id: string;
   readonly extension: string;
   readonly optionsSchema: ZodType<Options>;
-  build(result: AtlasResult, options: Options, context: ManifestContext): ManifestFile[];
+  build(
+    result: AtlasResult,
+    options: Options,
+    context: ManifestContext,
+  ): ManifestFile[];
 }

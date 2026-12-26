@@ -1,7 +1,13 @@
 import type { Config } from "#config/schema";
 import { ConfigError } from "./errors";
 import type { RawFrame, RawSource } from "./types";
-import { baseName, dirName, extensionOf, formatTemplate, stripExtension } from "#utils/name";
+import {
+  baseName,
+  dirName,
+  extensionOf,
+  formatTemplate,
+  stripExtension,
+} from "#utils/name";
 
 export interface FrameGroup {
   /** `animation` groups must stay on one atlas page. */
@@ -26,11 +32,18 @@ interface SequenceMatch {
  * - `name_001.png` / `name-2.png` sequences -> one animation;
  * - everything else -> a standalone sprite.
  */
-export function buildGroups(sources: RawSource[], config: Config): FrameGroup[] {
+export function buildGroups(
+  sources: RawSource[],
+  config: Config,
+): FrameGroup[] {
   const groups: FrameGroup[] = [];
   const sequences = new Map<
     string,
-    { dir: string; prefix: string; entries: (SequenceMatch & { source: RawSource })[] }
+    {
+      dir: string;
+      prefix: string;
+      entries: (SequenceMatch & { source: RawSource })[];
+    }
   >();
 
   const auto = config.animations.auto;
@@ -76,14 +89,21 @@ export function buildGroups(sources: RawSource[], config: Config): FrameGroup[] 
   }
 
   for (const bucket of sequences.values()) {
-    bucket.entries.sort((a, b) => a.index - b.index || (a.source.rel < b.source.rel ? -1 : 1));
+    bucket.entries.sort(
+      (a, b) => a.index - b.index || (a.source.rel < b.source.rel ? -1 : 1),
+    );
 
     if (bucket.entries.length >= config.animations.minSequenceLength) {
-      const logicalPath = bucket.dir ? `${bucket.dir}/${bucket.prefix}` : bucket.prefix;
+      const logicalPath = bucket.dir
+        ? `${bucket.dir}/${bucket.prefix}`
+        : bucket.prefix;
       const frames = bucket.entries.flatMap((entry) => entry.source.frames);
       groups.push({
         kind: "animation",
-        name: formatTemplate(config.naming.template, pathVars(`${logicalPath}.png`)),
+        name: formatTemplate(
+          config.naming.template,
+          pathVars(`${logicalPath}.png`),
+        ),
         source: logicalPath,
         frames,
         durations: frames.map(() => config.animations.defaultFrameDuration),
@@ -94,7 +114,10 @@ export function buildGroups(sources: RawSource[], config: Config): FrameGroup[] 
     for (const entry of bucket.entries) {
       groups.push({
         kind: "sprite",
-        name: formatTemplate(config.naming.template, pathVars(entry.source.rel)),
+        name: formatTemplate(
+          config.naming.template,
+          pathVars(entry.source.rel),
+        ),
         source: entry.source.rel,
         frames: entry.source.frames,
         durations: [0],
@@ -137,7 +160,10 @@ function compileSequencePattern(source: string): RegExp {
   return pattern;
 }
 
-function matchSequence(basename: string, pattern: RegExp): SequenceMatch | null {
+function matchSequence(
+  basename: string,
+  pattern: RegExp,
+): SequenceMatch | null {
   const match = pattern.exec(basename);
   if (!match?.groups?.name || match.groups.index === undefined) return null;
   const index = Number(match.groups.index);

@@ -3,7 +3,11 @@ import { platform } from "#platform";
 import type { PackReport } from "#core/pipeline";
 import type { ConsoleLogger } from "./console";
 
-export function printReport(report: PackReport, logger: ConsoleLogger, cwd = platform.cwd()): void {
+export function printReport(
+  report: PackReport,
+  logger: ConsoleLogger,
+  cwd = platform.cwd(),
+): void {
   const { style } = logger;
   const lines: string[] = [];
   const outDir = relative(cwd, report.outDir) || ".";
@@ -26,7 +30,8 @@ export function printReport(report: PackReport, logger: ConsoleLogger, cwd = pla
     lines.push(`  ${manifest}`);
   }
 
-  const delta = report.sourceBytes > 0 ? report.atlasBytes / report.sourceBytes : 0;
+  const delta =
+    report.sourceBytes > 0 ? report.atlasBytes / report.sourceBytes : 0;
   const deltaLabel =
     report.sourceBytes > 0
       ? `source ${formatBytes(report.sourceBytes)} → atlas ${formatBytes(report.atlasBytes)} (${delta <= 1 ? "−" : "+"}${Math.abs(Math.round((1 - delta) * 100))}%)`
@@ -40,7 +45,8 @@ export function printReport(report: PackReport, logger: ConsoleLogger, cwd = pla
       lines.push(`  ${style.green("✓")} artifacts are up to date`);
     } else {
       lines.push(`  ${style.red("✗")} artifacts are stale:`);
-      for (const difference of report.check.differences) lines.push(`    ${difference}`);
+      for (const difference of report.check.differences)
+        lines.push(`    ${difference}`);
     }
   }
 

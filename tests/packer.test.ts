@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { sortBySize, packItems, packUnits, type PackSettings } from "#pack/maxrects";
+import {
+  sortBySize,
+  packItems,
+  packUnits,
+  type PackSettings,
+} from "#pack/maxrects";
 import { PackError } from "#core/errors";
 
 const settings: PackSettings = {
@@ -89,34 +94,62 @@ describe("maxrects packing", () => {
     const units = [
       {
         id: "a",
-        items: Array.from({ length: 3 }, (_, index) => ({ id: `a-${index}`, w: 20, h: 20 })),
+        items: Array.from({ length: 3 }, (_, index) => ({
+          id: `a-${index}`,
+          w: 20,
+          h: 20,
+        })),
       },
       {
         id: "b",
-        items: Array.from({ length: 3 }, (_, index) => ({ id: `b-${index}`, w: 20, h: 20 })),
+        items: Array.from({ length: 3 }, (_, index) => ({
+          id: `b-${index}`,
+          w: 20,
+          h: 20,
+        })),
       },
     ];
     // a 64x64 page holds exactly 4 slots of 24x24, so unit b has to move.
-    const result = packUnits(units, { ...settings, maxWidth: 64, maxHeight: 64 });
+    const result = packUnits(units, {
+      ...settings,
+      maxWidth: 64,
+      maxHeight: 64,
+    });
     const pageOf = new Map(result.items.map((item) => [item.id, item.page]));
-    const pagesOfA = new Set(units[0]!.items.map((item) => pageOf.get(item.id)));
-    const pagesOfB = new Set(units[1]!.items.map((item) => pageOf.get(item.id)));
+    const pagesOfA = new Set(
+      units[0]!.items.map((item) => pageOf.get(item.id)),
+    );
+    const pagesOfB = new Set(
+      units[1]!.items.map((item) => pageOf.get(item.id)),
+    );
     expect(pagesOfA.size).toBe(1);
     expect(pagesOfB.size).toBe(1);
   });
 
   test("rejects sprites larger than a page", () => {
-    expect(() => packItems([{ id: "huge", w: 500, h: 20 }], settings)).toThrow(PackError);
+    expect(() => packItems([{ id: "huge", w: 500, h: 20 }], settings)).toThrow(
+      PackError,
+    );
   });
 
   test("respects the page limit", () => {
-    const items = Array.from({ length: 10 }, (_, index) => ({ id: `x-${index}`, w: 60, h: 60 }));
-    expect(() => packItems(items, { ...settings, maxPages: 1 })).toThrow(PackError);
+    const items = Array.from({ length: 10 }, (_, index) => ({
+      id: `x-${index}`,
+      w: 60,
+      h: 60,
+    }));
+    expect(() => packItems(items, { ...settings, maxPages: 1 })).toThrow(
+      PackError,
+    );
   });
 
   test("rotation only used when allowed", () => {
     const items = [{ id: "wide", w: 100, h: 20 }];
-    const noRotation = packItems(items, { ...settings, maxWidth: 128, maxHeight: 64 });
+    const noRotation = packItems(items, {
+      ...settings,
+      maxWidth: 128,
+      maxHeight: 64,
+    });
     expect(noRotation.items[0]?.rotated).toBe(false);
     expect(noRotation.items[0]?.w).toBe(100);
     const withRotation = packItems(items, {

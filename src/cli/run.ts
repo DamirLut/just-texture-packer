@@ -47,7 +47,8 @@ export async function runCli(argv: string[]): Promise<void> {
     }
 
     logger.error((error as Error).message);
-    if (verbose && (error as Error).stack) logger.debug((error as Error).stack as string);
+    if (verbose && (error as Error).stack)
+      logger.debug((error as Error).stack as string);
     platform.setExitCode(1);
   }
 }

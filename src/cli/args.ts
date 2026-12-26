@@ -99,12 +99,16 @@ export function parseArgs(argv: string[]): ParsedCli {
       const name = negated ? rawName.slice(3) : rawName;
       const spec = LONG_FLAGS[name];
       if (!spec)
-        throw new ConfigError(`Unknown flag --${name}`, "Run `jtp --help` for the list of flags.");
+        throw new ConfigError(
+          `Unknown flag --${name}`,
+          "Run `jtp --help` for the list of flags.",
+        );
       if (negated) {
         (flags[spec.key] as unknown) = false;
         continue;
       }
-      const value = spec.type === "boolean" ? undefined : (inlineValue ?? argv[++index]);
+      const value =
+        spec.type === "boolean" ? undefined : (inlineValue ?? argv[++index]);
       applyFlag(flags, spec, value, name);
       continue;
     }
@@ -113,7 +117,10 @@ export function parseArgs(argv: string[]): ParsedCli {
       const short = arg.slice(1);
       const longName = SHORT_FLAGS[short];
       if (!longName)
-        throw new ConfigError(`Unknown flag -${short}`, "Run `jtp --help` for the list of flags.");
+        throw new ConfigError(
+          `Unknown flag -${short}`,
+          "Run `jtp --help` for the list of flags.",
+        );
       const spec = LONG_FLAGS[longName] as FlagSpec;
       const value = spec.type === "boolean" ? undefined : argv[++index];
       applyFlag(flags, spec, value, longName);
@@ -131,17 +138,24 @@ export function parseArgs(argv: string[]): ParsedCli {
   return { command, positionals, flags };
 }
 
-function applyFlag(flags: CliFlags, spec: FlagSpec, value: string | undefined, name: string): void {
+function applyFlag(
+  flags: CliFlags,
+  spec: FlagSpec,
+  value: string | undefined,
+  name: string,
+): void {
   switch (spec.type) {
     case "boolean":
       (flags[spec.key] as unknown) = true;
       return;
     case "string":
-      if (value === undefined) throw new ConfigError(`Flag --${name} requires a value`);
+      if (value === undefined)
+        throw new ConfigError(`Flag --${name} requires a value`);
       (flags[spec.key] as unknown) = value;
       return;
     case "list":
-      if (value === undefined) throw new ConfigError(`Flag --${name} requires a value`);
+      if (value === undefined)
+        throw new ConfigError(`Flag --${name} requires a value`);
       (flags[spec.key] as unknown) = value
         .split(",")
         .map((item) => item.trim())
@@ -150,7 +164,9 @@ function applyFlag(flags: CliFlags, spec: FlagSpec, value: string | undefined, n
     case "number": {
       const parsed = Number(value);
       if (!Number.isFinite(parsed) || parsed < 0) {
-        throw new ConfigError(`Flag --${name} expects a non-negative number, got "${value}"`);
+        throw new ConfigError(
+          `Flag --${name} expects a non-negative number, got "${value}"`,
+        );
       }
       (flags[spec.key] as unknown) = parsed;
       return;
@@ -158,7 +174,9 @@ function applyFlag(flags: CliFlags, spec: FlagSpec, value: string | undefined, n
     case "size": {
       const match = /^(\d+)(?:[x×*,](\d+))?$/i.exec(value ?? "");
       if (!match) {
-        throw new ConfigError(`Flag --${name} expects WxH (e.g. 2048x2048), got "${value}"`);
+        throw new ConfigError(
+          `Flag --${name} expects WxH (e.g. 2048x2048), got "${value}"`,
+        );
       }
       flags.maxWidth = Number(match[1]);
       flags.maxHeight = Number(match[2] ?? match[1]);
@@ -167,7 +185,10 @@ function applyFlag(flags: CliFlags, spec: FlagSpec, value: string | undefined, n
   }
 }
 
-function splitOnce(value: string, separator: string): [string, string | undefined] {
+function splitOnce(
+  value: string,
+  separator: string,
+): [string, string | undefined] {
   const index = value.indexOf(separator);
   if (index === -1) return [value, undefined];
   return [value.slice(0, index), value.slice(index + separator.length)];

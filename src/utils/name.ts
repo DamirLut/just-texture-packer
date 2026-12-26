@@ -2,14 +2,20 @@
  * Tiny template formatter.
  * Supports `{var}` and zero-padded `{var:03}` placeholders.
  */
-export function formatTemplate(template: string, vars: Record<string, string | number>): string {
-  return template.replace(/\{(\w+)(?::(0*)(\d+))?\}/g, (match, key: string, _zeros, width) => {
-    const value = vars[key];
-    if (value === undefined) return match;
-    const text = String(value);
-    if (!width) return text;
-    return text.padStart(Number(width), "0");
-  });
+export function formatTemplate(
+  template: string,
+  vars: Record<string, string | number>,
+): string {
+  return template.replace(
+    /\{(\w+)(?::(0*)(\d+))?\}/g,
+    (match, key: string, _zeros, width) => {
+      const value = vars[key];
+      if (value === undefined) return match;
+      const text = String(value);
+      if (!width) return text;
+      return text.padStart(Number(width), "0");
+    },
+  );
 }
 
 /** Remove a file extension from the last path segment. */

@@ -1,6 +1,11 @@
 import { z } from "zod";
 
-export const SortModeSchema = z.enum(["area-desc", "height-desc", "width-desc", "name"]);
+export const SortModeSchema = z.enum([
+  "area-desc",
+  "height-desc",
+  "width-desc",
+  "name",
+]);
 export type SortMode = z.infer<typeof SortModeSchema>;
 
 const OutputSchema = z.object({
@@ -77,7 +82,9 @@ const AnimationOptionsSchema = z.object({
   defaultFrameDuration: z.number().min(1),
 });
 
-const ManifestSpecSchema = z.object({ format: z.string().min(1) }).catchall(z.unknown());
+const ManifestSpecSchema = z
+  .object({ format: z.string().min(1) })
+  .catchall(z.unknown());
 
 export const ConfigSchema = z.object({
   include: z.array(z.string().min(1)).min(1),
@@ -116,7 +123,13 @@ export const DEFAULT_CONFIG = {
   crop: { mode: "auto", threshold: 1, animations: "union" },
   encode: {
     format: "png",
-    png: { compressionLevel: 9, palette: false, quality: 100, effort: 8, dither: 0 },
+    png: {
+      compressionLevel: 9,
+      palette: false,
+      quality: 100,
+      effort: 8,
+      dither: 0,
+    },
   },
   naming: { template: "{path}", frameTemplate: "{name}_{index:03}" },
   animations: {

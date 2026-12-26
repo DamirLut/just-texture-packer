@@ -56,8 +56,12 @@ export interface PackOutcome {
  * into the remaining space is retried on the next page. Input order is fixed by
  * the caller, which keeps the output deterministic.
  */
-export function packUnits(units: readonly PackUnit[], settings: PackSettings): PackOutcome {
-  const { maxWidth, maxHeight, padding, extrude, allowRotation, maxPages } = settings;
+export function packUnits(
+  units: readonly PackUnit[],
+  settings: PackSettings,
+): PackOutcome {
+  const { maxWidth, maxHeight, padding, extrude, allowRotation, maxPages } =
+    settings;
   const margin = extrude * 2 + padding;
 
   const bins: MaxRectsBin[] = [];
@@ -86,7 +90,8 @@ export function packUnits(units: readonly PackUnit[], settings: PackSettings): P
         const slotH = item.h + margin;
 
         const fitsAsIs = slotW <= maxWidth && slotH <= maxHeight;
-        const fitsRotated = allowRotation && slotH <= maxWidth && slotW <= maxHeight;
+        const fitsRotated =
+          allowRotation && slotH <= maxWidth && slotW <= maxHeight;
         if (!fitsAsIs && !fitsRotated) {
           throw new PackError(
             `Sprite "${item.id}" (${item.w}x${item.h}) does not fit into ${maxWidth}x${maxHeight}`,
@@ -142,8 +147,14 @@ export function packUnits(units: readonly PackUnit[], settings: PackSettings): P
 
   const pages: PackedPage[] = bins.map((_, pageIndex) => {
     const pageItems = placed.filter((item) => item.page === pageIndex);
-    const w = Math.max(1, ...pageItems.map((item) => item.x + item.w + extrude));
-    const h = Math.max(1, ...pageItems.map((item) => item.y + item.h + extrude));
+    const w = Math.max(
+      1,
+      ...pageItems.map((item) => item.x + item.w + extrude),
+    );
+    const h = Math.max(
+      1,
+      ...pageItems.map((item) => item.y + item.h + extrude),
+    );
     return { w, h };
   });
 
@@ -151,7 +162,10 @@ export function packUnits(units: readonly PackUnit[], settings: PackSettings): P
 }
 
 /** Convenience wrapper: every item is its own unit. */
-export function packItems(items: readonly PackItemInput[], settings: PackSettings): PackOutcome {
+export function packItems(
+  items: readonly PackItemInput[],
+  settings: PackSettings,
+): PackOutcome {
   return packUnits(
     items.map((item) => ({ id: item.id, items: [item] })),
     settings,
@@ -171,7 +185,10 @@ export class MaxRectsBin {
   }
 
   snapshot(): { free: Rect[]; placedCount: number } {
-    return { free: this.free.map((rect) => ({ ...rect })), placedCount: this.placedCount };
+    return {
+      free: this.free.map((rect) => ({ ...rect })),
+      placedCount: this.placedCount,
+    };
   }
 
   restore(snapshot: { free: Rect[]; placedCount: number }): void {
@@ -217,7 +234,12 @@ export class MaxRectsBin {
       long: number;
     } | null = null;
 
-    const consider = (rect: Rect, w: number, h: number, rotated: boolean): void => {
+    const consider = (
+      rect: Rect,
+      w: number,
+      h: number,
+      rotated: boolean,
+    ): void => {
       if (rect.w < w || rect.h < h) return;
       const leftoverW = rect.w - w;
       const leftoverH = rect.h - h;
@@ -227,7 +249,10 @@ export class MaxRectsBin {
         !best ||
         short < best.short ||
         (short === best.short && long < best.long) ||
-        (short === best.short && long === best.long && best.rotated && !rotated);
+        (short === best.short &&
+          long === best.long &&
+          best.rotated &&
+          !rotated);
       if (better) {
         best = { x: rect.x, y: rect.y, w, h, rotated, short, long };
       }
@@ -257,14 +282,24 @@ export class MaxRectsBin {
       }
       const rectRight = rect.x + rect.w;
       if (rectRight > usedRight) {
-        next.push({ x: usedRight, y: rect.y, w: rectRight - usedRight, h: rect.h });
+        next.push({
+          x: usedRight,
+          y: rect.y,
+          w: rectRight - usedRight,
+          h: rect.h,
+        });
       }
       if (rect.y < used.y) {
         next.push({ x: rect.x, y: rect.y, w: rect.w, h: used.y - rect.y });
       }
       const rectBottom = rect.y + rect.h;
       if (rectBottom > usedBottom) {
-        next.push({ x: rect.x, y: usedBottom, w: rect.w, h: rectBottom - usedBottom });
+        next.push({
+          x: rect.x,
+          y: usedBottom,
+          w: rect.w,
+          h: rectBottom - usedBottom,
+        });
       }
     }
 
@@ -292,7 +327,9 @@ export class MaxRectsBin {
 }
 
 function intersects(a: Rect, b: Rect): boolean {
-  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  return (
+    a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
+  );
 }
 
 function contains(outer: Rect, inner: Rect): boolean {
@@ -306,17 +343,17 @@ function contains(outer: Rect, inner: Rect): boolean {
 
 export type SortMode = "area-desc" | "height-desc" | "width-desc" | "name";
 
-export function sortBySize<T extends { name: string; width: number; height: number }>(
-  items: readonly T[],
-  mode: SortMode,
-): T[] {
+export function sortBySize<
+  T extends { name: string; width: number; height: number },
+>(items: readonly T[], mode: SortMode): T[] {
   const sorted = [...items];
   sorted.sort((a, b) => {
     let diff = 0;
     switch (mode) {
       case "area-desc":
         diff = b.width * b.height - a.width * a.height;
-        if (diff === 0) diff = Math.max(b.width, b.height) - Math.max(a.width, a.height);
+        if (diff === 0)
+          diff = Math.max(b.width, b.height) - Math.max(a.width, a.height);
         break;
       case "height-desc":
         diff = b.height - a.height;

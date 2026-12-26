@@ -13,7 +13,9 @@ export interface DiscoverOptions {
 }
 
 /** Scan the input root and return a deterministic, sorted list of relative POSIX paths. */
-export async function discoverFiles(options: DiscoverOptions): Promise<string[]> {
+export async function discoverFiles(
+  options: DiscoverOptions,
+): Promise<string[]> {
   const root = resolve(options.rootDir);
   const outputDir = resolve(options.outputDir);
   const excludeMatchers = options.exclude

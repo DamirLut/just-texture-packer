@@ -11,7 +11,11 @@ export interface ConsoleIo {
 
 /** Console IO backed by the active platform. */
 export function platformConsoleIo(): ConsoleIo {
-  return { stdout: platform.stdout, stderr: platform.stderr, isTTY: platform.stderrIsTTY };
+  return {
+    stdout: platform.stdout,
+    stderr: platform.stderr,
+    isTTY: platform.stderrIsTTY,
+  };
 }
 
 export interface ConsoleLoggerOptions {

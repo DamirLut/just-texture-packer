@@ -7,4 +7,10 @@ import type { Platform } from "./contract";
  */
 export const platform: Platform = bunPlatform;
 
-export type { FileSystem, GlobMatcher, HashAlgorithm, Platform, Writable } from "./contract";
+export type {
+  FileSystem,
+  GlobMatcher,
+  HashAlgorithm,
+  Platform,
+  Writable,
+} from "./contract";

@@ -69,13 +69,41 @@ async function run(
   flags: Parameters<typeof runPipeline>[1] = {},
 ): Promise<PackReport> {
   return runPipeline(
-    { rootDir: assets, baseDir: root, config, configPath: null, logger: silentLogger },
+    {
+      rootDir: assets,
+      baseDir: root,
+      config,
+      configPath: null,
+      logger: silentLogger,
+    },
     flags,
   );
 }
 
-async function readManifest(file = "atlas.json"): Promise<Record<string, any>> {
-  return readJson<Record<string, any>>(join(out, file));
+type FrameRect = { x: number; y: number; w: number; h: number };
+
+type Manifest = {
+  frames: Record<
+    string,
+    {
+      frame: FrameRect;
+      rotated: boolean;
+      trimmed: boolean;
+      spriteSourceSize: FrameRect;
+      sourceSize: { w: number; h: number };
+    }
+  >;
+  animations: Record<string, string[]>;
+  meta: {
+    image: string;
+    size: { w: number; h: number };
+    generated: string[];
+    animations: Record<string, Record<string, unknown>>;
+  };
+};
+
+async function readManifest(file = "atlas.json"): Promise<Manifest> {
+  return readJson<Manifest>(join(out, file));
 }
 
 describe("pipeline", () => {
@@ -119,13 +147,32 @@ describe("pipeline", () => {
       "hero/run_001",
       "hero/run_002",
     ]);
-    expect(manifest.animations["hero/idle"]).toEqual(["hero/idle_000", "hero/idle_001"]);
-    expect(manifest.meta.animations["hero/idle"]).toMatchObject({ frames: 2, duration: 160 });
+    expect(manifest.animations["hero/idle"]).toEqual([
+      "hero/idle_000",
+      "hero/idle_001",
+    ]);
+    expect(manifest.meta.animations["hero/idle"]).toMatchObject({
+      frames: 2,
+      duration: 160,
+    });
 
     // gif frames share one crop rect (union), so offsets match
-    expect(manifest.frames["hero/idle_000"].sourceSize).toEqual({ w: 10, h: 12 });
-    expect(manifest.frames["hero/idle_000"].spriteSourceSize).toEqual({ x: 1, y: 1, w: 7, h: 7 });
-    expect(manifest.frames["hero/idle_001"].spriteSourceSize).toEqual({ x: 1, y: 1, w: 7, h: 7 });
+    expect(manifest.frames["hero/idle_000"]!.sourceSize).toEqual({
+      w: 10,
+      h: 12,
+    });
+    expect(manifest.frames["hero/idle_000"]!.spriteSourceSize).toEqual({
+      x: 1,
+      y: 1,
+      w: 7,
+      h: 7,
+    });
+    expect(manifest.frames["hero/idle_001"]!.spriteSourceSize).toEqual({
+      x: 1,
+      y: 1,
+      w: 7,
+      h: 7,
+    });
 
     // meta matches the actual image
     const meta = await sharp(join(out, "atlas.png")).metadata();
@@ -135,9 +182,13 @@ describe("pipeline", () => {
     expect(report.atlasBytes).toBeGreaterThan(0);
 
     // pixels landed where the manifest says
-    const button = manifest.frames["ui/button"].frame;
-    expect(await readPixel(join(out, "atlas.png"), button.x, button.y)).toEqual([...RED]);
-    expect(await readPixel(join(out, "atlas.png"), button.x - 1, button.y)).toEqual([...RED]);
+    const button = manifest.frames["ui/button"]!.frame;
+    expect(await readPixel(join(out, "atlas.png"), button.x, button.y)).toEqual(
+      [...RED],
+    );
+    expect(
+      await readPixel(join(out, "atlas.png"), button.x - 1, button.y),
+    ).toEqual([...RED]);
   });
 
   test("is deterministic across runs", async () => {
@@ -176,7 +227,12 @@ describe("pipeline", () => {
     const upToDate = await run(config, { check: true });
     expect(upToDate.check).toEqual({ ok: true, differences: [] });
 
-    await writePng(join(assets, "ui/extra.png"), { w: 8, h: 8 }, { x: 1, y: 1, w: 6, h: 6 }, GREEN);
+    await writePng(
+      join(assets, "ui/extra.png"),
+      { w: 8, h: 8 },
+      { x: 1, y: 1, w: 6, h: 6 },
+      GREEN,
+    );
     const stale = await run(config, { check: true });
     expect(stale.check?.ok).toBe(false);
     expect(stale.check?.differences.length).toBeGreaterThan(0);
@@ -196,7 +252,13 @@ describe("pipeline", () => {
       {
         output: { dir: out, name: "atlas" },
         animations: { auto: false },
-        atlas: { maxWidth: 64, maxHeight: 64, powerOfTwo: false, padding: 0, extrude: 0 },
+        atlas: {
+          maxWidth: 64,
+          maxHeight: 64,
+          powerOfTwo: false,
+          padding: 0,
+          extrude: 0,
+        },
       },
       root,
     );
@@ -209,7 +271,13 @@ describe("pipeline", () => {
       {
         output: { dir: out, name: "atlas" },
         animations: { auto: false },
-        atlas: { maxWidth: 256, maxHeight: 256, powerOfTwo: false, padding: 0, extrude: 0 },
+        atlas: {
+          maxWidth: 256,
+          maxHeight: 256,
+          powerOfTwo: false,
+          padding: 0,
+          extrude: 0,
+        },
       },
       root,
     );
@@ -220,7 +288,12 @@ describe("pipeline", () => {
   });
 
   test("power-of-two pages are rounded up", async () => {
-    await writePng(join(assets, "a.png"), { w: 30, h: 20 }, { x: 0, y: 0, w: 30, h: 20 }, RED);
+    await writePng(
+      join(assets, "a.png"),
+      { w: 30, h: 20 },
+      { x: 0, y: 0, w: 30, h: 20 },
+      RED,
+    );
     const config = makeConfig(
       {
         output: { dir: out, name: "atlas" },
@@ -254,9 +327,11 @@ describe("pipeline", () => {
       "run-f1",
       "run-f2",
     ]);
-    expect(manifest.frames["button"].trimmed).toBe(false);
-    expect(manifest.frames["button"].frame).toMatchObject({ w: 32, h: 32 });
-    expect(report.warnings.some((warning) => warning.includes("crop.mode = none"))).toBe(true);
+    expect(manifest.frames["button"]!.trimmed).toBe(false);
+    expect(manifest.frames["button"]!.frame).toMatchObject({ w: 32, h: 32 });
+    expect(
+      report.warnings.some((warning) => warning.includes("crop.mode = none")),
+    ).toBe(true);
   });
 
   test("animations can be disabled", async () => {
@@ -275,16 +350,32 @@ describe("pipeline", () => {
   });
 
   test("reports a helpful error when nothing is found", async () => {
-    await writePng(join(assets, "only.png"), { w: 8, h: 8 }, { x: 0, y: 0, w: 8, h: 8 }, RED);
-    const config = makeConfig({ output: { dir: out, name: "atlas" }, include: ["**/*.jpg"] }, root);
+    await writePng(
+      join(assets, "only.png"),
+      { w: 8, h: 8 },
+      { x: 0, y: 0, w: 8, h: 8 },
+      RED,
+    );
+    const config = makeConfig(
+      { output: { dir: out, name: "atlas" }, include: ["**/*.jpg"] },
+      root,
+    );
     await expect(run(config)).rejects.toThrow(/No images found/);
   });
 
   test("does not ingest its own output when it lives inside the input root", async () => {
     const nestedOut = join(assets, "sprites");
-    await writePng(join(assets, "a.png"), { w: 8, h: 8 }, { x: 0, y: 0, w: 8, h: 8 }, RED);
+    await writePng(
+      join(assets, "a.png"),
+      { w: 8, h: 8 },
+      { x: 0, y: 0, w: 8, h: 8 },
+      RED,
+    );
     const config = makeConfig(
-      { output: { dir: nestedOut, name: "atlas" }, atlas: { powerOfTwo: false } },
+      {
+        output: { dir: nestedOut, name: "atlas" },
+        atlas: { powerOfTwo: false },
+      },
       root,
     );
     await run(config);

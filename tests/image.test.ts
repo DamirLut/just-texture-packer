@@ -4,7 +4,11 @@ import { composePage, rotateCW } from "#image/compose";
 import type { RawFrame } from "#core/types";
 import type { CropOptions } from "#config/schema";
 
-function frame(width: number, height: number, fill?: (x: number, y: number) => number): RawFrame {
+function frame(
+  width: number,
+  height: number,
+  fill?: (x: number, y: number) => number,
+): RawFrame {
   const data = new Uint8Array(width * height * 4);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -19,12 +23,23 @@ function frame(width: number, height: number, fill?: (x: number, y: number) => n
   return { width, height, data, duration: 0 };
 }
 
-const cropAuto: CropOptions = { mode: "auto", threshold: 1, animations: "union" };
+const cropAuto: CropOptions = {
+  mode: "auto",
+  threshold: 1,
+  animations: "union",
+};
 
 describe("alphaBBox", () => {
   test("finds the opaque rect", () => {
-    const source = frame(10, 10, (x, y) => (x >= 2 && x <= 5 && y >= 3 && y <= 8 ? 255 : 0));
-    expect(alphaBBox(source.data, 10, 10, 1)).toEqual({ x: 2, y: 3, w: 4, h: 6 });
+    const source = frame(10, 10, (x, y) =>
+      x >= 2 && x <= 5 && y >= 3 && y <= 8 ? 255 : 0,
+    );
+    expect(alphaBBox(source.data, 10, 10, 1)).toEqual({
+      x: 2,
+      y: 3,
+      w: 4,
+      h: 6,
+    });
   });
 
   test("returns null for a fully transparent frame", () => {
@@ -35,7 +50,9 @@ describe("alphaBBox", () => {
 
 describe("cropFrames", () => {
   test("crops static frames tightly and records offsets", () => {
-    const source = frame(10, 10, (x, y) => (x >= 2 && x <= 5 && y >= 3 && y <= 8 ? 255 : 0));
+    const source = frame(10, 10, (x, y) =>
+      x >= 2 && x <= 5 && y >= 3 && y <= 8 ? 255 : 0,
+    );
     const [cropped] = cropFrames([source], cropAuto, false);
     expect(cropped).toMatchObject({
       width: 4,
@@ -50,24 +67,60 @@ describe("cropFrames", () => {
   });
 
   test("union mode keeps all animation frames aligned", () => {
-    const a = frame(10, 10, (x, y) => (x >= 2 && x <= 5 && y >= 3 && y <= 8 ? 255 : 0));
-    const b = frame(10, 10, (x, y) => (x >= 0 && x <= 3 && y >= 0 && y <= 3 ? 255 : 0));
+    const a = frame(10, 10, (x, y) =>
+      x >= 2 && x <= 5 && y >= 3 && y <= 8 ? 255 : 0,
+    );
+    const b = frame(10, 10, (x, y) =>
+      x >= 0 && x <= 3 && y >= 0 && y <= 3 ? 255 : 0,
+    );
     const cropped = cropFrames([a, b], cropAuto, true);
-    expect(cropped[0]).toMatchObject({ width: 6, height: 9, offsetX: 0, offsetY: 0 });
-    expect(cropped[1]).toMatchObject({ width: 6, height: 9, offsetX: 0, offsetY: 0 });
+    expect(cropped[0]).toMatchObject({
+      width: 6,
+      height: 9,
+      offsetX: 0,
+      offsetY: 0,
+    });
+    expect(cropped[1]).toMatchObject({
+      width: 6,
+      height: 9,
+      offsetX: 0,
+      offsetY: 0,
+    });
   });
 
   test("per-frame mode crops every frame independently", () => {
-    const a = frame(10, 10, (x, y) => (x >= 2 && x <= 5 && y >= 3 && y <= 8 ? 255 : 0));
-    const b = frame(10, 10, (x, y) => (x >= 0 && x <= 3 && y >= 0 && y <= 3 ? 255 : 0));
-    const cropped = cropFrames([a, b], { ...cropAuto, animations: "per-frame" }, true);
-    expect(cropped[0]).toMatchObject({ width: 4, height: 6, offsetX: 2, offsetY: 3 });
-    expect(cropped[1]).toMatchObject({ width: 4, height: 4, offsetX: 0, offsetY: 0 });
+    const a = frame(10, 10, (x, y) =>
+      x >= 2 && x <= 5 && y >= 3 && y <= 8 ? 255 : 0,
+    );
+    const b = frame(10, 10, (x, y) =>
+      x >= 0 && x <= 3 && y >= 0 && y <= 3 ? 255 : 0,
+    );
+    const cropped = cropFrames(
+      [a, b],
+      { ...cropAuto, animations: "per-frame" },
+      true,
+    );
+    expect(cropped[0]).toMatchObject({
+      width: 4,
+      height: 6,
+      offsetX: 2,
+      offsetY: 3,
+    });
+    expect(cropped[1]).toMatchObject({
+      width: 4,
+      height: 4,
+      offsetX: 0,
+      offsetY: 0,
+    });
   });
 
   test("mode none keeps the original frame", () => {
     const source = frame(10, 10, () => 0);
-    const [cropped] = cropFrames([source], { ...cropAuto, mode: "none" }, false);
+    const [cropped] = cropFrames(
+      [source],
+      { ...cropAuto, mode: "none" },
+      false,
+    );
     expect(cropped).toMatchObject({
       width: 10,
       height: 10,
@@ -81,7 +134,8 @@ describe("cropFrames", () => {
 describe("compose", () => {
   test("rotateCW maps pixel (x, y) to (h - 1 - y, x)", () => {
     const src = new Uint8Array([
-      1, 0, 0, 255, 2, 0, 0, 255, 3, 0, 0, 255, 4, 0, 0, 255, 5, 0, 0, 255, 6, 0, 0, 255,
+      1, 0, 0, 255, 2, 0, 0, 255, 3, 0, 0, 255, 4, 0, 0, 255, 5, 0, 0, 255, 6,
+      0, 0, 255,
     ]); // 3x2
     const rotated = rotateCW(src, 3, 2); // 2x3
     const pixel = (x: number, y: number) => rotated[(y * 2 + x) * 4];

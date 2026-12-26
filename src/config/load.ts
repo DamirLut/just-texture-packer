@@ -41,7 +41,9 @@ export async function loadConfig(
   overrides: CliOverrides = {},
 ): Promise<LoadedConfig> {
   const root = resolve(rootDir);
-  const configPath = overrides.config ? resolve(overrides.config) : await findConfig(root);
+  const configPath = overrides.config
+    ? resolve(overrides.config)
+    : await findConfig(root);
 
   if (overrides.config && !(await fileExists(configPath as string))) {
     throw new ConfigError(`Config not found: ${configPath}`);
@@ -56,7 +58,9 @@ export async function loadConfig(
   const parsed = ConfigSchema.safeParse(merged);
   if (!parsed.success) {
     const issues = parsed.error.issues
-      .map((issue) => `  • ${issue.path.join(".") || "<root>"}: ${issue.message}`)
+      .map(
+        (issue) => `  • ${issue.path.join(".") || "<root>"}: ${issue.message}`,
+      )
       .join("\n");
     throw new ConfigError(
       `Invalid configuration${configPath ? ` in ${configPath}` : ""}:\n${issues}`,
@@ -87,12 +91,16 @@ async function readConfig(path: string): Promise<Record<string, unknown>> {
     const mod = await platform.importModule(path);
     const value = mod.default ?? mod;
     if (typeof value !== "object" || value === null) {
-      throw new ConfigError(`Config ${path} must export an object (default export).`);
+      throw new ConfigError(
+        `Config ${path} must export an object (default export).`,
+      );
     }
     return value as Record<string, unknown>;
   } catch (error) {
     if (error instanceof ConfigError) throw error;
-    throw new ConfigError(`Cannot load config ${path}: ${(error as Error).message}`);
+    throw new ConfigError(
+      `Cannot load config ${path}: ${(error as Error).message}`,
+    );
   }
 }
 
@@ -103,26 +111,35 @@ function applyOverrides(
 ): Record<string, unknown> {
   const out: Record<string, unknown> = { ...raw };
 
-  const atlas: Record<string, unknown> = { ...((out.atlas as Record<string, unknown>) ?? {}) };
+  const atlas: Record<string, unknown> = {
+    ...((out.atlas as Record<string, unknown>) ?? {}),
+  };
   if (overrides.maxWidth !== undefined) atlas.maxWidth = overrides.maxWidth;
   if (overrides.maxHeight !== undefined) atlas.maxHeight = overrides.maxHeight;
   if (overrides.padding !== undefined) atlas.padding = overrides.padding;
   if (overrides.extrude !== undefined) atlas.extrude = overrides.extrude;
   if (Object.keys(atlas).length > 0) out.atlas = atlas;
 
-  const output: Record<string, unknown> = { ...((out.output as Record<string, unknown>) ?? {}) };
-  if (overrides.out !== undefined) output.dir = resolve(platform.cwd(), overrides.out);
+  const output: Record<string, unknown> = {
+    ...((out.output as Record<string, unknown>) ?? {}),
+  };
+  if (overrides.out !== undefined)
+    output.dir = resolve(platform.cwd(), overrides.out);
   if (overrides.name !== undefined) output.name = overrides.name;
   if (Object.keys(output).length > 0) out.output = output;
 
-  const crop: Record<string, unknown> = { ...((out.crop as Record<string, unknown>) ?? {}) };
-  if (overrides.crop !== undefined) crop.mode = overrides.crop ? "auto" : "none";
+  const crop: Record<string, unknown> = {
+    ...((out.crop as Record<string, unknown>) ?? {}),
+  };
+  if (overrides.crop !== undefined)
+    crop.mode = overrides.crop ? "auto" : "none";
   if (Object.keys(crop).length > 0) out.crop = crop;
 
   const animations: Record<string, unknown> = {
     ...((out.animations as Record<string, unknown>) ?? {}),
   };
-  if (overrides.animations !== undefined) animations.auto = overrides.animations;
+  if (overrides.animations !== undefined)
+    animations.auto = overrides.animations;
   if (Object.keys(animations).length > 0) out.animations = animations;
 
   if (overrides.formats?.length) {
@@ -142,12 +159,16 @@ export function deepMerge<T>(base: T, patch: unknown): T {
   if (!isPlainObject(base) || !isPlainObject(patch)) {
     return patch === undefined ? base : (patch as T);
   }
-  const result: Record<string, unknown> = { ...(base as Record<string, unknown>) };
+  const result: Record<string, unknown> = {
+    ...(base as Record<string, unknown>),
+  };
   for (const [key, value] of Object.entries(patch)) {
     if (value === undefined) continue;
     const current = result[key];
     result[key] =
-      isPlainObject(current) && isPlainObject(value) ? deepMerge(current, value) : value;
+      isPlainObject(current) && isPlainObject(value)
+        ? deepMerge(current, value)
+        : value;
   }
   return result as T;
 }

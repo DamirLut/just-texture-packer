@@ -6,7 +6,10 @@ import type { ParsedCli } from "../args";
 import type { ConsoleLogger } from "../ui/console";
 import { printReport } from "../ui/summary";
 
-export async function packCommand(parsed: ParsedCli, logger: ConsoleLogger): Promise<void> {
+export async function packCommand(
+  parsed: ParsedCli,
+  logger: ConsoleLogger,
+): Promise<void> {
   const { flags } = parsed;
   const rootDir = resolve(parsed.positionals[0] ?? ".");
 
@@ -22,7 +25,8 @@ export async function packCommand(parsed: ParsedCli, logger: ConsoleLogger): Pro
     crop: flags.crop,
     animations: flags.animations,
   });
-  if (flags.concurrency !== undefined) loaded.config.concurrency = flags.concurrency;
+  if (flags.concurrency !== undefined)
+    loaded.config.concurrency = flags.concurrency;
 
   const report = await runPipeline(
     {

@@ -49,7 +49,9 @@ export function cropFrames(
 
   if (isAnimation && crop.animations === "union") {
     const union = unionRect(boxes);
-    return frames.map((frame) => (union ? cropFrame(frame, union) : fullFrame(frame)));
+    return frames.map((frame) =>
+      union ? cropFrame(frame, union) : fullFrame(frame),
+    );
   }
 
   return frames.map((frame, index) => {

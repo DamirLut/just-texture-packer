@@ -15,5 +15,10 @@ export function resolveFrom(base: string, path: string): string {
 
 export function isInside(parent: string, child: string): boolean {
   const rel = relative(parent, child);
-  return rel !== "" && !rel.startsWith("..") && !rel.startsWith(sep) && !rel.includes(`..${sep}`);
+  return (
+    rel !== "" &&
+    !rel.startsWith("..") &&
+    !rel.startsWith(sep) &&
+    !rel.includes(`..${sep}`)
+  );
 }

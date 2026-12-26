@@ -1,5 +1,10 @@
 export { runCli } from "#cli/run";
-export { runPipeline, type PackReport, type PipelineOptions, type RunFlags } from "#core/pipeline";
+export {
+  runPipeline,
+  type PackReport,
+  type PipelineOptions,
+  type RunFlags,
+} from "#core/pipeline";
 export { loadConfig, type LoadedConfig } from "#config/load";
 export {
   ConfigSchema,

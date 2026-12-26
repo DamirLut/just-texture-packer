@@ -1,7 +1,11 @@
 import type { PlacedFrame, Rect } from "#core/types";
 
 /** Rotate RGBA data 90° clockwise. */
-export function rotateCW(data: Uint8Array, width: number, height: number): Uint8Array {
+export function rotateCW(
+  data: Uint8Array,
+  width: number,
+  height: number,
+): Uint8Array {
   const out = new Uint8Array(data.length);
   const dstWidth = height;
   // dst(X, Y) = src(X_src = Y, Y_src = height - 1 - X)
@@ -32,7 +36,9 @@ export function composePage(
 
   for (const item of placed) {
     const { frame, rect, rotated } = item;
-    const data = rotated ? rotateCW(frame.data, frame.width, frame.height) : frame.data;
+    const data = rotated
+      ? rotateCW(frame.data, frame.width, frame.height)
+      : frame.data;
     blit(page, width, height, data, rect);
   }
 
@@ -81,15 +87,18 @@ function extrudeRect(
     const above = rect.y - d;
     if (above >= top) copyRow(page, pageWidth, rect.y, above, left, right);
     const below = rect.y + rect.h - 1 + d;
-    if (below < bottom) copyRow(page, pageWidth, rect.y + rect.h - 1, below, left, right);
+    if (below < bottom)
+      copyRow(page, pageWidth, rect.y + rect.h - 1, below, left, right);
   }
 
   // Vertical pass.
   for (let d = 1; d <= extrude; d++) {
     const leftCol = rect.x - d;
-    if (leftCol >= left) copyColumn(page, pageWidth, rect.x, leftCol, top, bottom);
+    if (leftCol >= left)
+      copyColumn(page, pageWidth, rect.x, leftCol, top, bottom);
     const rightCol = rect.x + rect.w - 1 + d;
-    if (rightCol < right) copyColumn(page, pageWidth, rect.x + rect.w - 1, rightCol, top, bottom);
+    if (rightCol < right)
+      copyColumn(page, pageWidth, rect.x + rect.w - 1, rightCol, top, bottom);
   }
 }
 

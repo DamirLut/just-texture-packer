@@ -41,7 +41,10 @@ export interface Platform {
   readonly env: Readonly<Record<string, string | undefined>>;
   cwd(): string;
   setExitCode(code: number): void;
-  hash(algorithm: HashAlgorithm, parts: readonly (string | Uint8Array)[]): string;
+  hash(
+    algorithm: HashAlgorithm,
+    parts: readonly (string | Uint8Array)[],
+  ): string;
   /** Async iteration over files matching a glob, relative to `cwd`. */
   glob(pattern: string, cwd: string): AsyncIterable<string>;
   globMatcher(pattern: string): GlobMatcher;

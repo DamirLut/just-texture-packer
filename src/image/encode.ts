@@ -12,9 +12,12 @@ export async function encodePng(
   height: number,
   options: PngOptions,
 ): Promise<Uint8Array> {
-  const pipeline = sharp(Buffer.from(data.buffer, data.byteOffset, data.byteLength), {
-    raw: { width, height, channels: 4 },
-  }).png({
+  const pipeline = sharp(
+    Buffer.from(data.buffer, data.byteOffset, data.byteLength),
+    {
+      raw: { width, height, channels: 4 },
+    },
+  ).png({
     compressionLevel: options.compressionLevel,
     effort: options.effort,
     palette: options.palette !== false,

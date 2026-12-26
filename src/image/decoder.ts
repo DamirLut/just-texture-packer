@@ -10,7 +10,10 @@ const MAX_PIXELS = 64 * 1024 * 1024;
  * Multi-page images (GIF, animated WebP) come back as a vertical stack of
  * coalesced frames, which is exactly what we need for an animation.
  */
-export async function decodeSource(absPath: string, rel: string): Promise<RawSource> {
+export async function decodeSource(
+  absPath: string,
+  rel: string,
+): Promise<RawSource> {
   let meta: Metadata;
   try {
     meta = await sharp(absPath, { animated: true }).metadata();
@@ -33,8 +36,12 @@ export async function decodeSource(absPath: string, rel: string): Promise<RawSou
 
   let data: Uint8Array;
   try {
-    const pipeline = pages > 1 ? sharp(absPath, { animated: true }) : sharp(absPath);
-    const result = await pipeline.ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const pipeline =
+      pages > 1 ? sharp(absPath, { animated: true }) : sharp(absPath);
+    const result = await pipeline
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
     data = result.data;
   } catch (error) {
     throw new ImageError(`Cannot decode ${rel}: ${(error as Error).message}`);
@@ -68,7 +75,10 @@ function normalizeDelays(
   fallback: number,
 ): number[] {
   if (Array.isArray(delay)) {
-    return Array.from({ length: pages }, (_, index) => delay[index] ?? delay[0] ?? fallback);
+    return Array.from(
+      { length: pages },
+      (_, index) => delay[index] ?? delay[0] ?? fallback,
+    );
   }
   if (typeof delay === "number") {
     return Array.from({ length: pages }, () => delay);

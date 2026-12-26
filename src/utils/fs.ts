@@ -37,7 +37,10 @@ export async function removeFile(path: string): Promise<void> {
 /**
  * Write via a temporary file + rename so readers never see a half-written atlas.
  */
-export async function writeFileAtomic(path: string, contents: string | Uint8Array): Promise<void> {
+export async function writeFileAtomic(
+  path: string,
+  contents: string | Uint8Array,
+): Promise<void> {
   const tmp = `${path}.tmp-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
   try {
     await platform.fs.ensureDir(dirname(path));

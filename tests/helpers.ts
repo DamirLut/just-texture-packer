@@ -18,16 +18,27 @@ export interface Rect {
   h: number;
 }
 
-export function makeConfig(partial: Record<string, unknown> = {}, baseDir = process.cwd()): Config {
-  const merged = deepMerge(structuredClone(DEFAULT_CONFIG as unknown as Record<string, unknown>), {
-    output: { dir: baseDir, name: "atlas" },
-    ...partial,
-  });
+export function makeConfig(
+  partial: Record<string, unknown> = {},
+  baseDir = process.cwd(),
+): Config {
+  const merged = deepMerge(
+    structuredClone(DEFAULT_CONFIG as unknown as Record<string, unknown>),
+    {
+      output: { dir: baseDir, name: "atlas" },
+      ...partial,
+    },
+  );
   return ConfigSchema.parse(merged);
 }
 
 /** Draws `rect` with `color` on a transparent canvas and writes a PNG. */
-export async function writePng(path: string, size: Size, rect: Rect, color: Rgba): Promise<void> {
+export async function writePng(
+  path: string,
+  size: Size,
+  rect: Rect,
+  color: Rgba,
+): Promise<void> {
   const data = new Uint8Array(size.w * size.h * 4);
   for (let y = rect.y; y < rect.y + rect.h; y++) {
     for (let x = rect.x; x < rect.x + rect.w; x++) {
@@ -40,7 +51,9 @@ export async function writePng(path: string, size: Size, rect: Rect, color: Rgba
   }
 
   await mkdir(dirname(path), { recursive: true });
-  await sharp(Buffer.from(data), { raw: { width: size.w, height: size.h, channels: 4 } })
+  await sharp(Buffer.from(data), {
+    raw: { width: size.w, height: size.h, channels: 4 },
+  })
     .png()
     .toFile(path);
 }
@@ -73,15 +86,27 @@ export async function writeGif(
 
   await mkdir(dirname(path), { recursive: true });
   await sharp(stack, {
-    raw: { width: size.w, height: size.h * frames.length, channels: 4, pageHeight: size.h },
+    raw: {
+      width: size.w,
+      height: size.h * frames.length,
+      channels: 4,
+      pageHeight: size.h,
+    },
   })
     .gif({ delay: frames.map(() => delay), loop: 0 })
     .toFile(path);
 }
 
 /** Read an RGBA pixel from an image file. */
-export async function readPixel(path: string, x: number, y: number): Promise<Rgba> {
-  const { data } = await sharp(path).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+export async function readPixel(
+  path: string,
+  x: number,
+  y: number,
+): Promise<Rgba> {
+  const { data } = await sharp(path)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
   const width = (await sharp(path).metadata()).width as number;
   const offset = (y * width + x) * 4;
   return [

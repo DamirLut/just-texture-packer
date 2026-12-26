@@ -2,7 +2,10 @@ import { platform, type HashAlgorithm } from "#platform";
 import { readBytes } from "./fs";
 
 /** Streaming hash over strings and byte arrays. */
-export function hash(algorithm: HashAlgorithm, ...parts: (string | Uint8Array)[]): string {
+export function hash(
+  algorithm: HashAlgorithm,
+  ...parts: (string | Uint8Array)[]
+): string {
   return platform.hash(algorithm, parts);
 }
 

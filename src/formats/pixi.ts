@@ -25,8 +25,14 @@ export const pixiAdapter: ManifestAdapter<PixiOptions> = {
   id: "pixi",
   extension: ".json",
   optionsSchema: PixiOptionsSchema,
-  build(result: AtlasResult, options: PixiOptions, context: ManifestContext): ManifestFile[] {
-    const manifestFiles = result.pages.map((_, index) => pageManifestName(options.file, index));
+  build(
+    result: AtlasResult,
+    options: PixiOptions,
+    context: ManifestContext,
+  ): ManifestFile[] {
+    const manifestFiles = result.pages.map((_, index) =>
+      pageManifestName(options.file, index),
+    );
 
     return result.pages.map((page, pageIndex) => {
       const frames: Record<string, unknown> = {};
@@ -34,7 +40,12 @@ export const pixiAdapter: ManifestAdapter<PixiOptions> = {
       for (const entry of result.frames) {
         if (entry.page !== pageIndex) continue;
         frames[entry.name] = {
-          frame: { x: entry.frame.x, y: entry.frame.y, w: entry.frame.w, h: entry.frame.h },
+          frame: {
+            x: entry.frame.x,
+            y: entry.frame.y,
+            w: entry.frame.w,
+            h: entry.frame.h,
+          },
           rotated: entry.rotated,
           trimmed: entry.trimmed,
           spriteSourceSize: {
@@ -67,13 +78,20 @@ export const pixiAdapter: ManifestAdapter<PixiOptions> = {
 
       if (options.includeAnimations && result.animations.length > 0) {
         manifest.animations = Object.fromEntries(
-          result.animations.map((animation) => [animation.name, animation.frames]),
+          result.animations.map((animation) => [
+            animation.name,
+            animation.frames,
+          ]),
         );
         if (options.includeAnimationMeta) {
           meta.animations = Object.fromEntries(
             result.animations.map((animation) => [
               animation.name,
-              { frames: animation.frames.length, duration: animation.duration, fps: animation.fps },
+              {
+                frames: animation.frames.length,
+                duration: animation.duration,
+                fps: animation.fps,
+              },
             ]),
           );
         }
@@ -93,5 +111,7 @@ export function pageManifestName(base: string, index: number): string {
   if (index === 0) return base;
   const dot = base.lastIndexOf(".");
   const suffix = `-${index + 1}`;
-  return dot === -1 ? `${base}${suffix}` : `${base.slice(0, dot)}${suffix}${base.slice(dot)}`;
+  return dot === -1
+    ? `${base}${suffix}`
+    : `${base.slice(0, dot)}${suffix}${base.slice(dot)}`;
 }

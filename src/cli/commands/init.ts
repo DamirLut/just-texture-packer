@@ -63,12 +63,21 @@ const JSON_TEMPLATE = `${JSON.stringify(
   2,
 )}\n`;
 
-export async function initCommand(parsed: ParsedCli, logger: ConsoleLogger): Promise<void> {
+export async function initCommand(
+  parsed: ParsedCli,
+  logger: ConsoleLogger,
+): Promise<void> {
   const dir = resolve(parsed.positionals[0] ?? ".");
-  const file = resolve(dir, parsed.flags.json ? "packer.config.json" : "packer.config.ts");
+  const file = resolve(
+    dir,
+    parsed.flags.json ? "packer.config.json" : "packer.config.ts",
+  );
 
   if (!parsed.flags.force && (await fileExists(file))) {
-    throw new ConfigError(`Config already exists: ${file}`, "Use --force to overwrite it.");
+    throw new ConfigError(
+      `Config already exists: ${file}`,
+      "Use --force to overwrite it.",
+    );
   }
 
   await writeFileAtomic(file, parsed.flags.json ? JSON_TEMPLATE : TS_TEMPLATE);

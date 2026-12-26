@@ -11,7 +11,10 @@ export function getAdapter(id: string): ManifestAdapter<unknown> {
   const adapter = adapters.get(id);
   if (!adapter) {
     const available = [...adapters.keys()].sort().join(", ") || "<none>";
-    throw new ConfigError(`Unknown manifest format "${id}"`, `Available formats: ${available}`);
+    throw new ConfigError(
+      `Unknown manifest format "${id}"`,
+      `Available formats: ${available}`,
+    );
   }
   return adapter;
 }

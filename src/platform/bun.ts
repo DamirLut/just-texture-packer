@@ -73,7 +73,9 @@ export const bunPlatform: Platform = {
   hash(algorithm, parts) {
     const hasher = new Bun.CryptoHasher(algorithm);
     for (const part of parts) {
-      hasher.update(typeof part === "string" ? new TextEncoder().encode(part) : part);
+      hasher.update(
+        typeof part === "string" ? new TextEncoder().encode(part) : part,
+      );
     }
     return hasher.digest("hex");
   },

@@ -4,7 +4,12 @@ import { getAdapter } from "#formats";
 import { defaultCodec, type ImageCodec } from "#image/codec";
 import { composePage } from "#image/compose";
 import { cropFrames } from "#image/trim";
-import { packUnits, sortBySize, type PackedItem, type PackUnit } from "#pack/maxrects";
+import {
+  packUnits,
+  sortBySize,
+  type PackedItem,
+  type PackUnit,
+} from "#pack/maxrects";
 import { PACKER_VERSION } from "./version";
 import { platform } from "#platform";
 import { discoverFiles } from "./discover";
@@ -101,7 +106,8 @@ export async function runPipeline(
   logger.info(`input  ${rootDir}`);
   logger.debug(`codec  ${codec.id}`);
   logger.info(`output ${outDir}`);
-  if (config.crop.mode === "none") warnings.push("crop.mode = none: transparent borders are kept");
+  if (config.crop.mode === "none")
+    warnings.push("crop.mode = none: transparent borders are kept");
 
   // 1. discover -------------------------------------------------------------
   const rels = await discoverFiles({
@@ -126,7 +132,11 @@ export async function runPipeline(
     sourceBytes += await fileSize(abs);
     hashParts.push(`${rel}:${await sha256File(abs)}`);
   }
-  const hash = sha256(PACKER_VERSION, stableStringify(config), ...hashParts.sort());
+  const hash = sha256(
+    PACKER_VERSION,
+    stableStringify(config),
+    ...hashParts.sort(),
+  );
 
   // 3. decode ---------------------------------------------------------------
   let decoded = 0;
@@ -144,7 +154,11 @@ export async function runPipeline(
   const units: UnitWithStats[] = [];
 
   for (const group of groups) {
-    const cropped = cropFrames(group.frames, config.crop, group.kind === "animation");
+    const cropped = cropFrames(
+      group.frames,
+      config.crop,
+      group.kind === "animation",
+    );
     const vars = pathVars(group.source);
 
     if (group.kind === "sprite") {
@@ -178,7 +192,8 @@ export async function runPipeline(
       }),
       index,
       animation: group.name,
-      duration: group.durations[index] ?? config.animations.defaultFrameDuration,
+      duration:
+        group.durations[index] ?? config.animations.defaultFrameDuration,
       source: group.source,
     }));
 
@@ -189,11 +204,15 @@ export async function runPipeline(
       name: group.name,
       frames: list.map((frame) => frame.name),
       duration,
-      fps: duration > 0 ? Math.round((list.length / duration) * 1000 * 100) / 100 : 0,
+      fps:
+        duration > 0
+          ? Math.round((list.length / duration) * 1000 * 100) / 100
+          : 0,
     });
 
     const largest = list.reduce(
-      (best, frame) => (frame.width * frame.height > best.width * best.height ? frame : best),
+      (best, frame) =>
+        frame.width * frame.height > best.width * best.height ? frame : best,
       list[0] as Frame,
     );
     units.push({
@@ -226,7 +245,9 @@ export async function runPipeline(
     maxPages: config.atlas.maxPages,
   });
 
-  const placementByName = new Map<string, PackedItem>(packed.items.map((item) => [item.id, item]));
+  const placementByName = new Map<string, PackedItem>(
+    packed.items.map((item) => [item.id, item]),
+  );
 
   const pages = packed.pages.map((page, index) => ({
     index,
@@ -246,7 +267,8 @@ export async function runPipeline(
   const pageFrames = new Map<number, PlacedFrame[]>();
   for (const frame of frames) {
     const placed = placementByName.get(frame.name);
-    if (!placed) throw new PackError(`Internal error: frame ${frame.name} was not placed`);
+    if (!placed)
+      throw new PackError(`Internal error: frame ${frame.name} was not placed`);
     const list = pageFrames.get(placed.page) ?? [];
     list.push({
       frame,
@@ -268,7 +290,12 @@ export async function runPipeline(
         pageFrames.get(index) ?? [],
         config.atlas.extrude,
       );
-      const buffer = await codec.encodePng(data, page.width, page.height, config.encode.png);
+      const buffer = await codec.encodePng(
+        data,
+        page.width,
+        page.height,
+        config.encode.png,
+      );
       encoded++;
       logger.progress(encoded, pages.length, "encoding");
       return buffer;
@@ -285,7 +312,12 @@ export async function runPipeline(
 
   // 7. manifests ------------------------------------------------------------
   const baseResult: Omit<AtlasResult, "generated"> = {
-    pages: pages.map(({ index, file, width, height }) => ({ index, file, width, height })),
+    pages: pages.map(({ index, file, width, height }) => ({
+      index,
+      file,
+      width,
+      height,
+    })),
     frames: buildFrameEntries(frames, placementByName),
     animations: [...animations].sort((a, b) => (a.name < b.name ? -1 : 1)),
     scale: 1,
@@ -300,7 +332,9 @@ export async function runPipeline(
       const issues = parsed.error.issues.map(
         (issue) => `${issue.path.join(".") || "<root>"}: ${issue.message}`,
       );
-      throw new ConfigError(`Invalid options for manifest "${spec.format}": ${issues.join("; ")}`);
+      throw new ConfigError(
+        `Invalid options for manifest "${spec.format}": ${issues.join("; ")}`,
+      );
     }
     const options = parsed.data as Record<string, unknown>;
     // Manifest file names follow `output.name` unless the config sets one.
@@ -312,12 +346,17 @@ export async function runPipeline(
 
   const pageFiles = pages.map((page) => page.file);
   const draftFiles = manifestSpecs.flatMap(({ adapter, options }) =>
-    adapter.build({ ...baseResult, generated: [] } as AtlasResult, options, context),
+    adapter.build(
+      { ...baseResult, generated: [] } as AtlasResult,
+      options,
+      context,
+    ),
   );
   const generated = [...pageFiles, ...draftFiles.map((file) => file.file)];
 
-  const manifestFiles: ManifestFile[] = manifestSpecs.flatMap(({ adapter, options }) =>
-    adapter.build({ ...baseResult, generated }, options, context),
+  const manifestFiles: ManifestFile[] = manifestSpecs.flatMap(
+    ({ adapter, options }) =>
+      adapter.build({ ...baseResult, generated }, options, context),
   );
 
   const outputs: ManifestFile[] = [
@@ -344,11 +383,13 @@ export async function runPipeline(
       }
       const existing = await readBytes(abs);
       const expected = toBytes(output.contents);
-      if (!equalBytes(existing, expected)) differences.push(`${output.file}: differs`);
+      if (!equalBytes(existing, expected))
+        differences.push(`${output.file}: differs`);
     }
     check = { ok: differences.length === 0, differences };
   } else {
-    if (flags.clean) await cleanStale(outDir, manifestFiles[0]?.file, generated, warnings);
+    if (flags.clean)
+      await cleanStale(outDir, manifestFiles[0]?.file, generated, warnings);
 
     for (const output of outputs) {
       await writeFileAtomic(resolve(outDir, output.file), output.contents);
@@ -357,7 +398,10 @@ export async function runPipeline(
   }
 
   const durationMs = Math.round(platform.now() - started);
-  const atlasBytes = pageBuffers.reduce((sum, buffer) => sum + buffer.byteLength, 0);
+  const atlasBytes = pageBuffers.reduce(
+    (sum, buffer) => sum + buffer.byteLength,
+    0,
+  );
 
   return {
     rootDir,
@@ -386,7 +430,10 @@ function buildFrameEntries(
   return frames
     .map((frame) => {
       const placed = placementByName.get(frame.name);
-      if (!placed) throw new PackError(`Internal error: frame ${frame.name} was not placed`);
+      if (!placed)
+        throw new PackError(
+          `Internal error: frame ${frame.name} was not placed`,
+        );
       return {
         name: frame.name,
         page: placed.page,
@@ -427,7 +474,9 @@ async function cleanStale(
   if (!(await fileExists(manifestPath))) return;
 
   try {
-    const manifest = await readJson<{ meta?: { generated?: unknown } }>(manifestPath);
+    const manifest = await readJson<{ meta?: { generated?: unknown } }>(
+      manifestPath,
+    );
     const previous = Array.isArray(manifest.meta?.generated)
       ? (manifest.meta.generated as string[])
       : [];
@@ -451,7 +500,9 @@ function clampConcurrency(value: number): number {
 }
 
 function toBytes(contents: string | Uint8Array): Uint8Array {
-  return typeof contents === "string" ? new TextEncoder().encode(contents) : contents;
+  return typeof contents === "string"
+    ? new TextEncoder().encode(contents)
+    : contents;
 }
 
 function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
