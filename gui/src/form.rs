@@ -21,6 +21,8 @@ enum Control {
     },
     /// Every accepted value with its label.
     Choice(&'static [(&'static str, &'static str)]),
+    /// Every accepted number with its label.
+    ChoiceNumber(&'static [(i64, &'static str)]),
     Text,
     /// Whether the pixi manifest is written at all.
     Manifest,
@@ -254,11 +256,11 @@ const SECTIONS: &[Section] = &[
                 label: "PixiJS version",
                 help: "Written to meta.version.",
                 texturepacker: "",
-                control: Control::Choice(&[
-                    ("5", "PixiJS 5"),
-                    ("6", "PixiJS 6"),
-                    ("7", "PixiJS 7"),
-                    ("8", "PixiJS 8"),
+                control: Control::ChoiceNumber(&[
+                    (5, "PixiJS 5"),
+                    (6, "PixiJS 6"),
+                    (7, "PixiJS 7"),
+                    (8, "PixiJS 8"),
                 ]),
             },
             Field {
@@ -446,15 +448,19 @@ impl Form {
                 spin
             }
             Control::Choice(options) => {
-                let combo = ffi::create(raven::R_WIDGET_COMBO_BOX);
-                for (_, label) in options {
-                    ffi::add_item(combo, label);
-                }
-                ffi::fill(combo, 1.0);
-                ffi::add(line, combo);
+                let combo = combo(line, options.iter().map(|(_, label)| *label));
                 ffi::on_selected(combo, move |index| {
                     if let Some((value, _)) = options.get(index) {
                         crate::app::edit(path, json!(value));
+                    }
+                });
+                combo
+            }
+            Control::ChoiceNumber(options) => {
+                let combo = combo(line, options.iter().map(|(_, label)| *label));
+                ffi::on_selected(combo, move |index| {
+                    if let Some((number, _)) = options.get(index) {
+                        crate::app::edit(path, json!(number));
                     }
                 });
                 combo
@@ -502,6 +508,15 @@ impl Form {
                 }
                 Control::Choice(options) => {
                     let index = choice_index(value, options).unwrap_or(0);
+                    if ffi::selection(bound.widget) != Some(index) {
+                        ffi::set_selection(bound.widget, index);
+                    }
+                }
+                Control::ChoiceNumber(options) => {
+                    let index = options
+                        .iter()
+                        .position(|(number, _)| value.as_i64() == Some(*number))
+                        .unwrap_or(0);
                     if ffi::selection(bound.widget) != Some(index) {
                         ffi::set_selection(bound.widget, index);
                     }
@@ -594,6 +609,16 @@ fn number_box(min: f64, max: f64, step: f64, decimals: u32) -> Rid {
         raven::Rspin_box_set_buttons(spin, 1);
     }
     spin
+}
+
+fn combo(line: Rid, labels: impl Iterator<Item = &'static str>) -> Rid {
+    let combo = ffi::create(raven::R_WIDGET_COMBO_BOX);
+    for label in labels {
+        ffi::add_item(combo, label);
+    }
+    ffi::fill(combo, 1.0);
+    ffi::add(line, combo);
+    combo
 }
 
 fn text_input(placeholder: &str) -> Rid {
