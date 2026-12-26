@@ -66,12 +66,14 @@ if [ "$actual" != "$expected" ]; then
 fi
 
 mkdir -p "$work/unpack"
-mkdir -p "$work/unpack"
 case "$asset" in
   *.zip)
-    # Git Bash on Windows has tar, and not always unzip.
+    # Git Bash has tar that cannot read a zip, and not always unzip: 7-Zip is
+    # the fallback of the Windows runners.
     if command -v unzip >/dev/null 2>&1; then
       unzip -q "$work/$asset" -d "$work/unpack"
+    elif command -v 7z >/dev/null 2>&1; then
+      7z x -y -o"$work/unpack" "$work/$asset" >/dev/null
     else
       tar -xf "$work/$asset" -C "$work/unpack"
     fi
