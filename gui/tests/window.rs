@@ -1,0 +1,421 @@
+//! Drives the window the way a user would: drops folders and files on it, points at
+//! sprites, presses the buttons. Needs a display; where there is none, it says so and
+//! leaves.
+
+use std::ffi::c_char;
+use std::os::raw::c_int;
+use std::path::{Path, PathBuf};
+use std::ptr;
+use std::time::Duration;
+
+use raven::Rid;
+use serde_json::json;
+
+use just_texture_packer::config::load::CONFIG_CANDIDATES;
+use just_texture_packer::core::pipeline::PackedSource;
+use just_texture_packer_gui::app;
+use just_texture_packer_gui::model::{StatusKind, Workspace};
+use just_texture_packer_gui::{App, Options, Session, inspect, isolate_state, start};
+
+/// Where Raven keeps the window state of this run, away from the one of the user.
+const STATE_DIR: &str = "jtp-gui-window-test";
+/// A folder to save a picture of the window after every step.
+const PICTURES: &str = "JTP_GUI_PICTURES";
+
+const SETTLE: Duration = Duration::from_secs(30);
+
+struct Fixture {
+    /// The folder the user works in.
+    game: PathBuf,
+    /// A folder next to it, dropped on the window later.
+    shared: PathBuf,
+    /// A file that is not an image.
+    readme: PathBuf,
+}
+
+/// A workspace of nine images in three folders, a folder of five more, and a text file.
+fn fixture() -> Fixture {
+    let cases = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/parity/cases");
+    let root = std::env::temp_dir().join("jtp-gui-window");
+    let _ = std::fs::remove_dir_all(&root);
+    let fixture = Fixture {
+        game: root.join("game"),
+        shared: root.join("shared"),
+        readme: root.join("notes/readme.txt"),
+    };
+    for folder in [
+        fixture.game.join("ui"),
+        fixture.game.join("hero"),
+        fixture.game.join("crop"),
+        fixture.shared.clone(),
+        fixture.readme.parent().expect("a folder").to_path_buf(),
+    ] {
+        std::fs::create_dir_all(&folder).expect("a folder of the fixture");
+    }
+    let copy = |from: &Path, names: &[&str], to: &Path| {
+        for name in names {
+            std::fs::copy(from.join(name), to.join(name)).expect("a file of the fixture");
+        }
+    };
+    let blocks = cases.join("pack-multipage-clean/input/assets");
+    copy(
+        &blocks,
+        &["block_00.png", "block_01.png"],
+        &fixture.game.join("ui"),
+    );
+    let hero = cases.join("pack-rotation/input/assets");
+    let sprites = [
+        "wide.png",
+        "portrait.png",
+        "tall-a.png",
+        "square.png",
+        "tall-b.png",
+    ];
+    copy(&hero, &sprites, &fixture.game.join("hero"));
+    copy(&hero, &sprites, &fixture.shared);
+    // Trimmed by the packer: their transparent borders go.
+    let crop = cases.join("pack-crop/input/assets");
+    copy(
+        &crop,
+        &["ghost.png", "soft.png"],
+        &fixture.game.join("crop"),
+    );
+    std::fs::write(&fixture.readme, "not an image").expect("a text file");
+    fixture
+}
+
+fn main() {
+    // Nothing else runs in the process by now.
+    unsafe { isolate_state(STATE_DIR) };
+    if !start("jtp-gui") {
+        eprintln!("window: skipped, Raven found no display on this machine");
+        return;
+    }
+    let fixture = fixture();
+    let session = App::open(Options {
+        snapshot: None,
+        folder: None,
+    })
+    .expect("the window");
+    session.frame();
+
+    // Until a folder comes, the window says what to do with one.
+    assert_eq!(
+        inspect(|state| state.model().workspace.is_none()),
+        Some(true)
+    );
+
+    // A folder dropped anywhere in the window opens it and shows its atlas.
+    assert_eq!(drop(&session, &[&fixture.game]), 1);
+    assert!(session.settle(SETTLE), "the first pack did not finish");
+    picture(&session, "01-opened");
+    let root = opened(|workspace| std::fs::canonicalize(&workspace.root).expect("the folder"));
+    assert_eq!(root, fixture.game.canonicalize().expect("the folder"));
+    assert_eq!(
+        tree(|tree| (tree.roots(), tree.entries.len())),
+        Some((1, 9))
+    );
+    assert_eq!(
+        packed(|packed| (packed.pages.len(), packed.frames.len())),
+        Some((1, 9))
+    );
+    assert!(
+        status()
+            .1
+            .starts_with("7 sprite(s) · 1 animation(s) · 9 frame(s) · 1 page(s) · "),
+        "{:?}",
+        status()
+    );
+
+    // An edit of the config packs again: with a higher threshold, the faint borders go.
+    app::edit(&["crop", "threshold"], json!(100));
+    assert!(
+        session.settle(SETTLE),
+        "the pack with the threshold did not finish"
+    );
+
+    // Pointing at a sprite shows which one it is; a trimmed one, its geometry too.
+    let (trimmed, plain) = packed(|packed| {
+        (
+            packed.frames.iter().position(|frame| frame.trimmed),
+            packed.frames.iter().position(|frame| !frame.trimmed),
+        )
+    })
+    .expect("a pack");
+    let (trimmed, plain) = (trimmed.expect("a trimmed sprite"), plain.expect("a sprite"));
+    hover(&session, point_of(trimmed));
+    assert_eq!(hovered(), Some(trimmed));
+    picture(&session, "02-hover-trimmed");
+    hover(&session, point_of(plain));
+    assert_eq!(hovered(), Some(plain));
+    picture(&session, "03-hover");
+    hover(&session, [4.0, 4.0]);
+    assert_eq!(hovered(), None);
+
+    // The wheel zooms around the pointer; a double click fits the page again.
+    let fitted = zoom();
+    hover(&session, point_of(plain));
+    unsafe { raven::Rwindow_inject_mouse_wheel(session.window(), 0.0, 2.0) };
+    session.frame();
+    assert_ne!(zoom(), fitted, "the wheel did not zoom");
+    for pressed in [1, 0, 1, 0] {
+        unsafe {
+            raven::Rwindow_inject_mouse_button(session.window(), raven::R_MOUSE_LEFT, pressed)
+        };
+    }
+    session.frame();
+    assert_eq!(zoom(), fitted, "a double click fits the page");
+
+    // A file picked in the tree is remembered with the frames it puts on the page.
+    let (tree_view, item) = inspect(|state| {
+        (
+            raven::widget_find(state.window(), "tree"),
+            state
+                .tree()
+                .entries
+                .iter()
+                .find(|entry| entry.rel == "hero/tall-a.png")
+                .map(|entry| entry.item),
+        )
+    })
+    .expect("the window");
+    click_item(&session, tree_view, item.expect("the file in the tree"));
+    let tall_a = packed(|packed| {
+        packed
+            .frames
+            .iter()
+            .position(|frame| frame.name == "hero/tall-a")
+    })
+    .expect("a pack")
+    .expect("the sprite");
+    assert_eq!(
+        opened(|workspace| {
+            (
+                workspace.selected.clone(),
+                workspace.frames_of(workspace.selected.as_ref().expect("a selection")),
+            )
+        }),
+        (
+            Some(PackedSource {
+                input: 0,
+                rel: "hero/tall-a.png".to_string(),
+            }),
+            vec![tall_a]
+        )
+    );
+
+    // A numbered file stands for its whole animation.
+    let item = inspect(|state| {
+        state
+            .tree()
+            .entries
+            .iter()
+            .find(|entry| entry.rel == "ui/block_00.png")
+            .map(|entry| entry.item)
+    })
+    .expect("the window")
+    .expect("the file in the tree");
+    click_item(&session, tree_view, item);
+    let animation: Vec<usize> = packed(|packed| {
+        packed
+            .frames
+            .iter()
+            .enumerate()
+            .filter(|(_, frame)| frame.animation.is_some())
+            .map(|(index, _)| index)
+            .collect()
+    })
+    .expect("a pack");
+    picture(&session, "03-selected");
+    assert_eq!(animation.len(), 2, "{animation:?}");
+    assert_eq!(
+        opened(|workspace| workspace.frames_of(workspace.selected.as_ref().expect("a selection"))),
+        animation
+    );
+
+    // A folder from elsewhere is packed next to the open one, and written into the config.
+    assert_eq!(drop(&session, &[&fixture.shared]), 1);
+    assert!(
+        session.settle(SETTLE),
+        "the pack with the extra folder did not finish"
+    );
+    picture(&session, "04-extra-folder");
+    assert_eq!(
+        opened(|workspace| workspace.inputs()),
+        vec!["../shared".to_string()]
+    );
+    assert_eq!(
+        packed(|packed| (packed.pages.len(), packed.frames.len())),
+        Some((1, 14))
+    );
+    assert_eq!(
+        tree(|tree| (tree.roots(), tree.entries.len())),
+        Some((2, 14))
+    );
+    assert!(opened(Workspace::is_dirty));
+
+    // What is not an image is refused, and said.
+    assert_eq!(drop(&session, &[&fixture.readme]), 1);
+    assert_eq!(
+        status(),
+        (
+            StatusKind::Warning,
+            "readme.txt is not an image".to_string()
+        )
+    );
+    assert_eq!(opened(|workspace| workspace.inputs().len()), 1);
+
+    // A smaller page makes more pages; the buttons walk through them.
+    app::edit(&["atlas", "maxWidth"], json!(80));
+    app::edit(&["atlas", "maxHeight"], json!(80));
+    app::edit(&["atlas", "powerOfTwo"], json!(false));
+    assert!(
+        session.settle(SETTLE),
+        "the pack on small pages did not finish"
+    );
+    let pages = packed(|packed| packed.pages.len()).expect("a pack");
+    assert!(pages > 1, "{pages} page(s)");
+    fire(&session, "page.next");
+    assert_eq!(inspect(|state| state.model().view.page), Some(1));
+    for _ in 1..pages {
+        fire(&session, "page.next");
+    }
+    assert_eq!(
+        inspect(|state| state.model().view.page),
+        Some(0),
+        "the pages go round"
+    );
+
+    // Pack writes what the preview shows, config first.
+    fire(&session, "pack.run");
+    assert!(session.settle(SETTLE), "writing the atlas did not finish");
+    picture(&session, "05-packed");
+    let config = std::fs::read_to_string(fixture.game.join(CONFIG_CANDIDATES[0]))
+        .expect("the config Pack saved");
+    assert!(config.contains(r#""maxWidth": 80"#), "{config}");
+    assert!(config.contains(r#""../shared""#), "{config}");
+    let written = packed(|packed| packed.generated.clone()).expect("a pack");
+    for file in &written {
+        assert!(fixture.game.join(file).is_file(), "{file} was not written");
+    }
+    assert!(
+        written.iter().any(|file| file == "atlas.json"),
+        "{written:?}"
+    );
+    assert!(!opened(Workspace::is_dirty));
+    assert_eq!(
+        status().1,
+        format!("Packed 14 frame(s) → {}", fixture.game.display())
+    );
+
+    unsafe { raven::Rwindow_close(session.window()) };
+    unsafe { raven::Rshutdown() };
+    eprintln!("window: ok");
+}
+
+/// What the window answers to things dropped in its middle.
+fn drop(session: &Session, paths: &[&Path]) -> i32 {
+    let names: Vec<_> = paths
+        .iter()
+        .map(|path| raven::cstr(&path.to_string_lossy()))
+        .collect();
+    let pointers: Vec<*const c_char> = names.iter().map(|name| name.as_ptr()).collect();
+    unsafe {
+        raven::Rwindow_inject_drop(
+            session.window(),
+            600.0,
+            400.0,
+            pointers.as_ptr(),
+            pointers.len() as c_int,
+            ptr::null(),
+        )
+    }
+}
+
+fn hover(session: &Session, at: [f32; 2]) {
+    unsafe { raven::Rwindow_inject_mouse_move(session.window(), at[0], at[1]) };
+    session.frame();
+}
+
+/// Clicks a row of the tree, where the window shows it.
+fn click_item(session: &Session, tree: Rid, item: Rid) {
+    let (mut x, mut y, mut width, mut height) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+    unsafe { raven::Rwidget_get_rect(tree, &mut x, &mut y, &mut width, &mut height) };
+    let row = (0..height as usize)
+        .step_by(4)
+        .map(|down| [x + width / 2.0, y + down as f32])
+        .find(|[at_x, at_y]| {
+            let found = unsafe { raven::Rtree_view_get_item_at(tree, at_x - x, at_y - y) };
+            found == item
+        })
+        .expect("the row of the item");
+    hover(session, row);
+    for pressed in [1, 0] {
+        unsafe {
+            raven::Rwindow_inject_mouse_button(session.window(), raven::R_MOUSE_LEFT, pressed)
+        };
+    }
+    session.frame();
+}
+
+/// Presses a button of the window by the action it fires.
+fn fire(session: &Session, action: &str) {
+    let action = raven::cstr(action);
+    unsafe { raven::Raction_fire(action.as_ptr(), raven::R_INVALID_ID) };
+    session.frame();
+}
+
+/// Where the middle of a sprite is, in the coordinates of the window.
+fn point_of(frame: usize) -> [f32; 2] {
+    inspect(|state| state.frame_center(frame))
+        .flatten()
+        .expect("the sprite on the page")
+}
+
+/// The sprite under the pointer, if any.
+fn hovered() -> Option<usize> {
+    inspect(|state| state.model().view.hover).expect("the window")
+}
+
+fn zoom() -> u32 {
+    inspect(|state| state.zoom_percent()).expect("the window")
+}
+
+fn opened<R>(read: impl FnOnce(&Workspace) -> R) -> R {
+    inspect(|state| read(state.model().workspace.as_ref().expect("a folder is open")))
+        .expect("the window")
+}
+
+fn packed<R>(read: impl FnOnce(&just_texture_packer::core::pipeline::Packed) -> R) -> Option<R> {
+    inspect(|state| {
+        state
+            .model()
+            .workspace
+            .as_ref()
+            .and_then(|workspace| workspace.packed.as_ref())
+            .map(read)
+    })
+    .expect("the window")
+}
+
+fn tree<R>(read: impl FnOnce(&just_texture_packer_gui::tree::Tree) -> R) -> Option<R> {
+    inspect(|state| Some(read(state.tree()))).expect("the window")
+}
+
+fn status() -> (StatusKind, String) {
+    inspect(|state| {
+        (
+            state.model().status.kind,
+            state.model().status.message.clone(),
+        )
+    })
+    .expect("the window")
+}
+
+fn picture(session: &Session, step: &str) {
+    let Some(folder) = std::env::var_os(PICTURES) else {
+        return;
+    };
+    let path = PathBuf::from(folder).join(format!("{step}.png"));
+    session.snapshot(&path).expect("a picture of the window");
+}

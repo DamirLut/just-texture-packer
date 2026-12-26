@@ -1,0 +1,31 @@
+# A workspace of its own, on purpose: the CLI must build without Raven.
+[workspace]
+
+[package]
+name = "just-texture-packer-gui"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Desktop GUI for just-texture-packer: folder tree, live atlas preview and config editor."
+license = "MIT"
+repository = "https://github.com/DamirLut/just-texture-packer"
+publish = false
+
+[lib]
+name = "just_texture_packer_gui"
+path = "src/lib.rs"
+
+[[bin]]
+name = "jtp-gui"
+path = "src/main.rs"
+
+# Drives the window from the main thread, as a window system wants.
+[[test]]
+name = "window"
+harness = false
+
+[dependencies]
+just-texture-packer = { path = ".." }
+pathdiff = "0.2"
+raven = { package = "raven-gui", git = "https://github.com/oscar-soirey/Raven", tag = "v0.3.1" }
+serde_json = "1"

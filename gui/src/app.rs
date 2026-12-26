@@ -1,0 +1,956 @@
+//! The application: the window, its widgets and everything they do.
+//!
+//! The widgets hold no state of their own. A callback changes the [`Model`] and calls
+//! [`refresh`], which pushes the model into the widgets; while it does, their callbacks
+//! stay quiet ([`handle`]).
+
+use std::cell::{Cell, RefCell};
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use raven::Rid;
+use serde_json::Value;
+
+use just_texture_packer::core::pipeline::Packed;
+use just_texture_packer::utils::paths::resolve;
+
+use crate::ffi::{self, Color};
+use crate::form::Form;
+use crate::layout;
+use crate::model::{
+    InputOutcome, Job, Model, PREVIEW_DELAY, StatusKind, Task, TaskResult, Workspace,
+};
+use crate::preview::AtlasView;
+use crate::tree::Tree;
+
+const LAST_WORKSPACE: &str = "workspace";
+
+/// Every widget the code talks to, by the name it has in the layout.
+struct Ui {
+    window: Rid,
+    views: Rid,
+    workspace: Rid,
+    tree: Rid,
+    preview: Rid,
+    page_label: Rid,
+    page_file: Rid,
+    show_frames: Rid,
+    zoom_label: Rid,
+    status_kind: Rid,
+    status_message: Rid,
+    status_details: Rid,
+}
+
+pub struct State {
+    ui: &'static Ui,
+    model: Model,
+    form: Form,
+    tree: Tree,
+}
+
+impl State {
+    pub fn window(&self) -> Rid {
+        self.ui.window
+    }
+
+    pub fn model(&self) -> &Model {
+        &self.model
+    }
+
+    pub fn tree(&self) -> &Tree {
+        &self.tree
+    }
+
+    /// The zoom of the page, in percent.
+    pub fn zoom_percent(&self) -> u32 {
+        let packed = self
+            .model
+            .workspace
+            .as_ref()
+            .and_then(|workspace| workspace.packed.as_ref());
+        self.model.view.zoom_percent(packed)
+    }
+
+    /// The middle of a frame of the shown page, in the coordinates of the window.
+    pub fn frame_center(&self, frame: usize) -> Option<[f32; 2]> {
+        let workspace = self.model.workspace.as_ref()?;
+        let packed = workspace.packed.as_ref()?;
+        let frame = packed.frames.get(frame)?;
+        let [x, y, ..] = ffi::widget_rect(self.ui.preview);
+        let [fx, fy] = self.model.view.frame_center(frame, packed)?;
+        Some([x + fx, y + fy])
+    }
+}
+
+thread_local! {
+    static STATE: RefCell<Option<State>> = const { RefCell::new(None) };
+    static SHOWING: Cell<bool> = const { Cell::new(false) };
+}
+
+pub struct App;
+
+/// What the command line asks for.
+pub struct Options {
+    /// Save the window as a PNG and exit.
+    pub snapshot: Option<PathBuf>,
+    /// The folder to open; the one open last, when missing.
+    pub folder: Option<PathBuf>,
+}
+
+impl Options {
+    /// `args` are the command line arguments without the program name. `Err` is the exit code.
+    pub fn parse(args: Vec<OsString>) -> Result<Options, i32> {
+        let mut options = Options {
+            snapshot: None,
+            folder: None,
+        };
+        let mut args = args.into_iter();
+        while let Some(arg) = args.next() {
+            match arg.to_str() {
+                Some("--snapshot") => options.snapshot = args.next().map(PathBuf::from),
+                Some("--version") | Some("-V") => {
+                    println!(
+                        "jtp-gui (just-texture-packer {})",
+                        just_texture_packer::core::pipeline::PACKER_VERSION
+                    );
+                    return Err(0);
+                }
+                Some(other) if other.starts_with('-') => {
+                    eprintln!("unknown option {other}");
+                    return Err(2);
+                }
+                _ => options.folder = Some(PathBuf::from(arg)),
+            }
+        }
+        Ok(options)
+    }
+}
+
+/// The window with the application in it. Whoever holds it draws its frames.
+pub struct Session {
+    ui: &'static Ui,
+    options: Options,
+}
+
+impl App {
+    /// Makes the window; `None` when the layout was refused.
+    pub fn open(options: Options) -> Option<Session> {
+        let xml = layout::window_xml();
+        let window = raven::window_from_xml(&xml);
+        if window == raven::R_INVALID_ID {
+            return None;
+        }
+        let ui: &'static Ui = Box::leak(Box::new(Ui::find(window)));
+        let form = Form::build(find(window, "config.form"));
+        let state = State {
+            ui,
+            model: Model::default(),
+            form,
+            tree: Tree::default(),
+        };
+        STATE.with(|cell| *cell.borrow_mut() = Some(state));
+        wire(ui);
+
+        if let Some(folder) = options.folder.clone().or_else(last_workspace) {
+            with(|state| open(state, folder));
+        }
+        Some(Session { ui, options })
+    }
+}
+
+impl Session {
+    /// The window of the application.
+    pub fn window(&self) -> Rid {
+        self.ui.window
+    }
+
+    /// Draws one frame.
+    pub fn frame(&self) {
+        unsafe { raven::Rdraw_frame() };
+    }
+
+    /// Draws until no job runs and no preview is waiting; `false` when that took longer
+    /// than `timeout`.
+    pub fn settle(&self, timeout: Duration) -> bool {
+        let deadline = Instant::now() + timeout;
+        while busy() {
+            self.frame();
+            if Instant::now() > deadline {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // The frames the changes of the last job still need.
+        for _ in 0..3 {
+            self.frame();
+        }
+        true
+    }
+
+    /// Saves the window as a PNG.
+    pub fn snapshot(&self, path: &Path) -> Result<(i32, i32), String> {
+        ffi::capture_png(self.ui.window, path)
+    }
+
+    /// Runs until the window is closed; the exit code.
+    pub fn run(self) -> i32 {
+        if let Some(path) = &self.options.snapshot {
+            if !self.settle(Duration::from_secs(30)) {
+                eprintln!("jtp-gui: the pack did not finish in time");
+            }
+            return match self.snapshot(path) {
+                Ok((width, height)) => {
+                    eprintln!("snapshot {width}x{height} → {}", path.display());
+                    0
+                }
+                Err(error) => {
+                    eprintln!("jtp-gui: {error}");
+                    1
+                }
+            };
+        }
+        while unsafe { raven::Rwait_frame(-1.0) } != 0 {}
+        unsafe { raven::Rget_exit_code() }
+    }
+}
+
+fn busy() -> bool {
+    with(|state| state.model.job.running.is_some() || state.model.job.timer)
+}
+
+/// The state of the application, for a test that drives the window.
+pub fn inspect<R>(read: impl FnOnce(&State) -> R) -> Option<R> {
+    STATE.with(|state| state.borrow().as_ref().map(read))
+}
+
+impl Ui {
+    fn find(window: Rid) -> Ui {
+        Ui {
+            window,
+            views: find(window, "views"),
+            workspace: find(window, "workspace.label"),
+            tree: find(window, "tree"),
+            preview: find(window, "preview"),
+            page_label: find(window, "page.label"),
+            page_file: find(window, "page.file"),
+            show_frames: find(window, "frames.show"),
+            zoom_label: find(window, "zoom.label"),
+            status_kind: find(window, "status.kind"),
+            status_message: find(window, "status.message"),
+            status_details: find(window, "status.details"),
+        }
+    }
+}
+
+fn find(window: Rid, name: &str) -> Rid {
+    let name = raven::cstr(name);
+    unsafe { raven::Rwidget_find(window, name.as_ptr()) }
+}
+
+fn last_workspace() -> Option<PathBuf> {
+    let (key, fallback) = (raven::cstr(LAST_WORKSPACE), raven::cstr(""));
+    let path = unsafe { raven::text(raven::Rstate_get_string(key.as_ptr(), fallback.as_ptr())) };
+    (!path.is_empty()).then(|| PathBuf::from(path))
+}
+
+/// What a callback of a widget does: nothing while the widgets are being brought in
+/// line with the model, so that a value pushed into a control is not reported as an edit.
+fn handle(change: impl FnOnce(&mut State)) {
+    if !SHOWING.with(Cell::get) {
+        with(change);
+    }
+}
+
+fn with<R>(change: impl FnOnce(&mut State) -> R) -> R {
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        change(state.as_mut().expect("a handler runs inside another one"))
+    })
+}
+
+fn wire(ui: &'static Ui) {
+    // Which view and which folders are open is the application's to say, every time.
+    ffi::remember_never(ui.views);
+    ffi::remember_never(ui.tree);
+    ffi::on_drop(ui.window, |drop| {
+        if !drop.paths.is_empty() {
+            handle(|state| dropped(state, &drop.paths));
+        }
+        drop.inside
+    });
+    ffi::on_close_requested(ui.window, close_requested);
+    ffi::on_event(ui.preview, |event| {
+        handle(|state| {
+            let used = {
+                let Model {
+                    view, workspace, ..
+                } = &mut state.model;
+                view.event(event, preview_of(workspace.as_ref()))
+            };
+            if used {
+                ffi::invalidate(state.ui.preview);
+            }
+        });
+        true
+    });
+    ffi::on_paint(ui.preview, |painter, width, height| {
+        with(|state| {
+            let Model {
+                view,
+                workspace,
+                job,
+                ..
+            } = &mut state.model;
+            let (packed, selected, note) = preview_parts(workspace.as_ref(), job);
+            // The zoom of a page that fits is known only once the view has its size.
+            let zoom = view.zoom_percent(packed);
+            view.paint(painter, width, height, packed, &selected, &note);
+            ffi::label_set_text(state.ui.zoom_label, &format!("{zoom}%"));
+        });
+    });
+    ffi::on_tree_selection(ui.tree, |item| {
+        handle(|state| {
+            let selected = state.tree.source(item);
+            if let Some(workspace) = &mut state.model.workspace {
+                workspace.selected = selected;
+            }
+            ffi::invalidate(state.ui.preview);
+        })
+    });
+    ffi::on_checked(ui.show_frames, |shown| {
+        handle(|state| {
+            state.model.view.show_frames = shown;
+            ffi::invalidate(state.ui.preview);
+        })
+    });
+    raven::action_bind("workspace.open", |_, _| choose_folder());
+    raven::action_bind("inputs.add", |_, _| add_input_folder());
+    raven::action_bind("config.save", |_, _| {
+        handle(|state| {
+            let _ = save_config(state);
+        })
+    });
+    raven::action_bind("pack.run", |_, _| handle(pack_to_disk));
+    raven::action_bind("page.prev", |_, _| handle(|state| turn_page(state, -1)));
+    raven::action_bind("page.next", |_, _| handle(|state| turn_page(state, 1)));
+    raven::action_bind("preview.zoom_in", |_, _| {
+        handle(|state| zoom_view(state, Zoom::In))
+    });
+    raven::action_bind("preview.zoom_out", |_, _| {
+        handle(|state| zoom_view(state, Zoom::Out))
+    });
+    raven::action_bind("preview.fit", |_, _| {
+        handle(|state| zoom_view(state, Zoom::Fit))
+    });
+}
+
+// ---------------------------------------------------------------------------
+//  The open folder
+// ---------------------------------------------------------------------------
+
+/// The folder picker. A dialog runs the frames of the application while it waits, so
+/// nothing is borrowed across it.
+fn choose_folder() {
+    let (window, start) = with(|state| (state.ui.window, start_folder(state)));
+    if let Some(folder) = ffi::pick_folder(window, "Open a folder", &start)
+        && settle_unsaved()
+    {
+        with(|state| open(state, folder));
+    }
+}
+
+/// Where a dialog starts: the open folder, else the home of the user.
+fn start_folder(state: &State) -> PathBuf {
+    state
+        .model
+        .workspace
+        .as_ref()
+        .map(|workspace| workspace.root.clone())
+        .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// Asks what to do with unsaved changes before the folder changes or the window closes.
+/// `false` when the user backed out.
+fn settle_unsaved() -> bool {
+    let (window, dirty) = with(|state| {
+        (
+            state.ui.window,
+            state
+                .model
+                .workspace
+                .as_ref()
+                .is_some_and(Workspace::is_dirty),
+        )
+    });
+    if !dirty {
+        return true;
+    }
+    let (title, text) = (
+        raven::cstr("Save changes"),
+        raven::cstr("The config has changes that are not saved yet. Save them?"),
+    );
+    match unsafe {
+        raven::Rmessage_box(
+            window,
+            title.as_ptr(),
+            text.as_ptr(),
+            raven::R_MESSAGE_YES_NO_CANCEL,
+        )
+    } {
+        raven::R_MESSAGE_RESULT_CANCEL => false,
+        raven::R_MESSAGE_RESULT_YES => with(save_config).is_ok(),
+        _ => true,
+    }
+}
+
+fn close_requested() -> bool {
+    settle_unsaved()
+}
+
+fn open(state: &mut State, folder: PathBuf) {
+    let folder = resolve(&folder);
+    if !folder.is_dir() {
+        let name = folder.display().to_string();
+        state
+            .model
+            .say(StatusKind::Error, format!("Not a folder: {name}"), "");
+        return;
+    }
+    let (key, value) = (
+        raven::cstr(LAST_WORKSPACE),
+        raven::cstr(&folder.to_string_lossy()),
+    );
+    unsafe { raven::Rstate_set_string(key.as_ptr(), value.as_ptr()) };
+    // A pack of the folder that was open before is not shown.
+    state.model.job.generation += 1;
+    state.model.view.forget();
+    let workspace = Workspace::open(&folder);
+    if let Some(error) = &workspace.config_error {
+        state.model.say(
+            StatusKind::Error,
+            "The config file was not read",
+            error.clone(),
+        );
+    }
+    state.model.workspace = Some(workspace);
+    state.tree = Tree::default();
+    schedule(state, 0.0);
+    refresh(state);
+}
+
+fn save_config(state: &mut State) -> Result<(), String> {
+    let saved = state
+        .model
+        .workspace
+        .as_mut()
+        .ok_or("No folder is open")?
+        .save();
+    let name = state
+        .model
+        .workspace
+        .as_ref()
+        .map(|workspace| file_name(&workspace.config_path))
+        .unwrap_or_default();
+    match &saved {
+        Ok(()) => state
+            .model
+            .say(StatusKind::Info, format!("Saved {name}"), ""),
+        Err(error) => state
+            .model
+            .say(StatusKind::Error, "Cannot save the config", error.clone()),
+    }
+    refresh(state);
+    saved
+}
+
+// ---------------------------------------------------------------------------
+//  Extra inputs
+// ---------------------------------------------------------------------------
+
+fn dropped(state: &mut State, paths: &[String]) {
+    let paths: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
+    let Some(first) = paths.first().cloned() else {
+        return;
+    };
+    // A folder dropped on the welcome screen is the workspace itself; files bring their own folder.
+    if state.model.workspace.is_none() {
+        let folder = if paths.len() == 1 && first.is_dir() {
+            first
+        } else {
+            first
+                .parent()
+                .map(Path::to_path_buf)
+                .unwrap_or(first.clone())
+        };
+        open(state, folder);
+    }
+    let mut notes = Vec::new();
+    for path in &paths {
+        add_input(state, path, &mut notes);
+    }
+    if !notes.is_empty() {
+        state.model.say(StatusKind::Warning, notes.join(" · "), "");
+    }
+    schedule(state, 0.0);
+    refresh(state);
+}
+
+fn add_input(state: &mut State, path: &Path, notes: &mut Vec<String>) {
+    let name = file_name(path);
+    if !path.is_dir() && !is_image(path) {
+        notes.push(format!("{name} is not an image"));
+        return;
+    }
+    let added = state
+        .model
+        .workspace
+        .as_mut()
+        .map(|workspace| workspace.add_input(path))
+        == Some(InputOutcome::Added);
+    if added {
+        state.model.say(
+            StatusKind::Info,
+            format!("Added {name} to the inputs"),
+            "Save config and Pack write it into the config",
+        );
+    }
+}
+
+pub fn add_input_folder() {
+    let (window, start) = with(|state| (state.ui.window, start_folder(state)));
+    if let Some(folder) = ffi::pick_folder(window, "Add a folder", &start) {
+        handle(|state| {
+            let mut notes = Vec::new();
+            add_input(state, &folder, &mut notes);
+            changed(state);
+        });
+    }
+}
+
+pub fn add_input_files() {
+    let (window, start) = with(|state| (state.ui.window, start_folder(state)));
+    let files = ffi::pick_files(
+        window,
+        "Add image files",
+        &start,
+        "*.png;*.jpg;*.jpeg;*.webp;*.gif",
+    );
+    handle(|state| {
+        let mut notes = Vec::new();
+        for file in &files {
+            add_input(state, file, &mut notes);
+        }
+        changed(state);
+    });
+}
+
+fn is_image(path: &Path) -> bool {
+    path.extension().is_some_and(|extension| {
+        ["png", "jpg", "jpeg", "webp", "gif"]
+            .iter()
+            .any(|known| extension.eq_ignore_ascii_case(known))
+    })
+}
+
+// ---------------------------------------------------------------------------
+//  Edits from the config form
+// ---------------------------------------------------------------------------
+
+pub fn edit(path: &'static [&'static str], value: Value) {
+    handle(|state| {
+        let Some(workspace) = &mut state.model.workspace else {
+            return;
+        };
+        match path {
+            ["manifests", _, option] => workspace.set_pixi(option, value),
+            _ => workspace.set(path, value),
+        }
+        changed(state);
+    });
+}
+
+pub fn set_manifest_written(written: bool) {
+    handle(|state| {
+        if let Some(workspace) = &mut state.model.workspace {
+            workspace.set_manifest_written(written);
+        }
+        changed(state);
+    });
+}
+
+pub fn set_list_item(path: &'static [&'static str], index: usize, text: &str) {
+    handle(|state| {
+        let Some(workspace) = &mut state.model.workspace else {
+            return;
+        };
+        let mut items = workspace.list(path);
+        if index < items.len() {
+            items[index] = text.to_string();
+        } else {
+            items.push(text.to_string());
+        }
+        workspace.set_list(path, &items);
+        changed(state);
+    });
+}
+
+pub fn remove_list_item(path: &'static [&'static str], index: usize) {
+    handle(|state| {
+        let Some(workspace) = &mut state.model.workspace else {
+            return;
+        };
+        let mut items = workspace.list(path);
+        if index < items.len() {
+            items.remove(index);
+        }
+        workspace.set_list(path, &items);
+        changed(state);
+    });
+}
+
+pub fn add_list_item(path: &'static [&'static str]) {
+    handle(|state| {
+        let Some(workspace) = &mut state.model.workspace else {
+            return;
+        };
+        let mut items = workspace.list(path);
+        items.push(String::new());
+        workspace.set_list(path, &items);
+        changed(state);
+    });
+}
+
+/// The config changed: the preview follows once the change has settled.
+fn changed(state: &mut State) {
+    schedule(state, PREVIEW_DELAY);
+    refresh(state);
+}
+
+// ---------------------------------------------------------------------------
+//  Packing
+// ---------------------------------------------------------------------------
+
+fn pack_to_disk(state: &mut State) {
+    if state.model.workspace.is_none() {
+        state
+            .model
+            .say(StatusKind::Warning, "Open a folder first", "");
+        refresh(state);
+        return;
+    }
+    if save_config(state).is_err() {
+        return;
+    }
+    start(state, Task::Write);
+    refresh(state);
+}
+
+/// Asks for a preview; `delay` lets the edits of a moment count as one.
+fn schedule(state: &mut State, delay: f64) {
+    state.model.job.wanted = Some(Task::Preview);
+    if !state.model.job.timer {
+        state.model.job.timer = true;
+        ffi::after(delay, || {
+            with(|state| {
+                state.model.job.timer = false;
+                start(state, Task::Preview);
+            })
+        });
+    }
+}
+
+fn start(state: &mut State, task: Task) {
+    if state.model.job.running.is_some() {
+        // One job at a time: this one follows the running one.
+        state.model.job.wanted = Some(task);
+        return;
+    }
+    state.model.job.wanted = None;
+    let workspace = state.model.workspace.as_ref();
+    let Some(options) = workspace.and_then(Workspace::options) else {
+        // Nothing is open, or the config does not validate. The first problem is said
+        // here, every one under its field in the form; the last preview stays.
+        if let Some(issue) = workspace
+            .and_then(|workspace| workspace.config.as_ref().err())
+            .and_then(|issues| issues.first())
+        {
+            state
+                .model
+                .say(StatusKind::Error, "Invalid configuration", issue.clone());
+        }
+        return;
+    };
+    state.model.job.generation += 1;
+    let generation = state.model.job.generation;
+    state.model.job.running = Some(task);
+    let busy = match task {
+        Task::Preview => "Packing…",
+        Task::Write => "Packing and writing…",
+    };
+    state.model.say(StatusKind::Busy, busy, "");
+    crate::model::run_job(options, task, move |task, result| {
+        with(|state| finished(state, generation, task, result))
+    });
+}
+
+fn finished(state: &mut State, generation: u64, task: Task, result: TaskResult) {
+    state.model.job.running = None;
+    if generation == state.model.job.generation {
+        match result {
+            TaskResult::Preview { packed, elapsed } => show_preview(state, *packed, elapsed),
+            TaskResult::Written(report) => {
+                let message = format!(
+                    "Packed {} frame(s) → {}",
+                    report.frames,
+                    report.out_dir.display()
+                );
+                if report.warnings.is_empty() {
+                    let details = format!(
+                        "wrote {} file(s) in {} ms",
+                        report.written.len(),
+                        report.duration_ms
+                    );
+                    state.model.say(StatusKind::Info, message, details);
+                } else {
+                    state
+                        .model
+                        .say(StatusKind::Warning, message, report.warnings.join(" · "));
+                }
+            }
+            TaskResult::Failed(error) => {
+                if task == Task::Preview
+                    && let Some(workspace) = &mut state.model.workspace
+                {
+                    workspace.pack_error = Some(error.clone());
+                }
+                let hint = error.hint.clone().unwrap_or_default();
+                state.model.say(StatusKind::Error, error.message, hint);
+            }
+        }
+    }
+    if let Some(next) = state.model.job.wanted {
+        start(state, next);
+    }
+    refresh(state);
+}
+
+fn show_preview(state: &mut State, packed: Packed, elapsed: Duration) {
+    let summary = format!(
+        "{} sprite(s) · {} animation(s) · {} frame(s) · {} page(s) · {} ms",
+        packed.sprites,
+        packed.animations,
+        packed.frames.len(),
+        packed.pages.len(),
+        elapsed.as_millis()
+    );
+    let atlas_bytes: u64 = packed.pages.iter().map(|page| page.png.len() as u64).sum();
+    let details = format!(
+        "source {} → atlas {}",
+        bytes(packed.source_bytes),
+        bytes(atlas_bytes)
+    );
+    let warnings = packed.warnings.clone();
+    state.model.view.show(&packed);
+    if let Some(workspace) = &mut state.model.workspace {
+        workspace.packed = Some(packed);
+        workspace.pack_error = None;
+    }
+    if warnings.is_empty() {
+        state.model.say(StatusKind::Info, summary, details);
+    } else {
+        state
+            .model
+            .say(StatusKind::Warning, summary, warnings.join(" · "));
+    }
+}
+
+// ---------------------------------------------------------------------------
+//  The model in the widgets
+// ---------------------------------------------------------------------------
+
+fn refresh(state: &mut State) {
+    SHOWING.with(|showing| showing.set(true));
+    show(state);
+    SHOWING.with(|showing| showing.set(false));
+}
+
+fn show(state: &mut State) {
+    let State {
+        ui,
+        model,
+        form,
+        tree,
+    } = state;
+    let status = model.status.clone();
+    ffi::set_switcher(ui.views, usize::from(model.workspace.is_some()));
+    if let Some(workspace) = &model.workspace {
+        let dirty = if workspace.is_dirty() { " •" } else { "" };
+        let name = file_name(&workspace.root);
+        ffi::window_set_title(ui.window, &format!("{name}{dirty} — just-texture-packer"));
+        ffi::label_set_text(ui.workspace, &workspace.root.to_string_lossy());
+        form.show(workspace);
+        show_pages(ui, workspace, &model.view);
+    } else {
+        ffi::window_set_title(ui.window, "just-texture-packer");
+        ffi::label_set_text(ui.workspace, "No folder open");
+    }
+    tree.show(ui.tree, model);
+    ffi::label_set_text(ui.status_kind, mark(status.kind));
+    ffi::set_text_color(ui.status_kind, color_of(status.kind));
+    ffi::label_set_text(ui.status_message, &status.message);
+    ffi::label_set_text(ui.status_details, &status.details);
+    ffi::invalidate(ui.preview);
+}
+
+fn show_pages(ui: &Ui, workspace: &Workspace, view: &AtlasView) {
+    let packed = workspace.packed.as_ref();
+    let pages = packed.map_or(&[][..], |packed| packed.pages.as_slice());
+    let page = view.page.min(pages.len().saturating_sub(1));
+    let several = pages.len() > 1;
+    let count = if several {
+        format!("{} / {}", page + 1, pages.len())
+    } else {
+        String::new()
+    };
+    ffi::label_set_text(ui.page_label, &count);
+    let file = pages
+        .get(page)
+        .map(|page| {
+            format!(
+                "{}   {} × {}   {}",
+                page.file,
+                page.width,
+                page.height,
+                bytes(page.png.len() as u64)
+            )
+        })
+        .unwrap_or_default();
+    ffi::label_set_text(ui.page_file, &file);
+    if ffi::is_checked(ui.show_frames) != view.show_frames {
+        ffi::set_checked(ui.show_frames, view.show_frames);
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Zoom {
+    In,
+    Out,
+    Fit,
+}
+fn zoom_view(state: &mut State, zoom: Zoom) {
+    let Model {
+        view, workspace, ..
+    } = &mut state.model;
+    let packed = preview_of(workspace.as_ref());
+    match zoom {
+        Zoom::In => view.zoom_in(packed),
+        Zoom::Out => view.zoom_out(packed),
+        Zoom::Fit => view.fit(),
+    }
+    refresh(state);
+}
+
+fn turn_page(state: &mut State, step: i32) {
+    let Model {
+        view, workspace, ..
+    } = &mut state.model;
+    if let Some(packed) = preview_of(workspace.as_ref()) {
+        let pages = packed.pages.len() as i32;
+        view.show_page((view.page as i32 + step).rem_euclid(pages) as usize);
+    }
+    refresh(state);
+}
+
+fn preview_of(workspace: Option<&Workspace>) -> Option<&Packed> {
+    workspace.and_then(|workspace| workspace.packed.as_ref())
+}
+
+/// What the view shows besides the page: the frames of the file selected in the tree,
+/// and the words for when there is no page.
+fn preview_parts<'a>(
+    workspace: Option<&'a Workspace>,
+    job: &Job,
+) -> (Option<&'a Packed>, Vec<usize>, Vec<String>) {
+    let Some(workspace) = workspace else {
+        return (
+            None,
+            Vec::new(),
+            vec!["Drop a folder anywhere in this window".to_string()],
+        );
+    };
+    let packed = workspace.packed.as_ref();
+    let selected = workspace
+        .selected
+        .as_ref()
+        .map(|source| workspace.frames_of(source))
+        .unwrap_or_default();
+    let note = match (packed, &workspace.pack_error, &job.running) {
+        (Some(_), _, _) => Vec::new(),
+        (None, Some(error), _) => [&error.message, error.hint.as_deref().unwrap_or("")]
+            .into_iter()
+            .filter(|line| !line.is_empty())
+            .map(str::to_string)
+            .collect(),
+        (None, None, Some(_)) => vec!["Packing…".to_string()],
+        (None, None, None) if workspace.options().is_none() => {
+            let mut lines = vec!["Invalid configuration".to_string()];
+            lines.extend(
+                workspace
+                    .config
+                    .as_ref()
+                    .err()
+                    .into_iter()
+                    .flatten()
+                    .map(|issue| format!("• {issue}")),
+            );
+            lines
+        }
+        (None, None, None) => vec!["No images found".to_string()],
+    };
+    (packed, selected, note)
+}
+
+// ---------------------------------------------------------------------------
+//  Small things
+// ---------------------------------------------------------------------------
+
+fn mark(kind: StatusKind) -> &'static str {
+    match kind {
+        StatusKind::Hint => "",
+        StatusKind::Busy => "…",
+        StatusKind::Info => "✓",
+        StatusKind::Warning => "!",
+        StatusKind::Error => "✗",
+    }
+}
+
+fn color_of(kind: StatusKind) -> Color {
+    let role = match kind {
+        StatusKind::Hint => raven::R_COLOR_TEXT_DISABLED,
+        StatusKind::Busy => raven::R_COLOR_ACCENT,
+        StatusKind::Info => raven::R_COLOR_SUCCESS,
+        StatusKind::Warning => raven::R_COLOR_WARNING,
+        StatusKind::Error => raven::R_COLOR_DANGER,
+    };
+    ffi::theme_color(role)
+}
+
+fn bytes(count: u64) -> String {
+    const KB: f64 = 1024.0;
+    let count = count as f64;
+    if count < KB {
+        format!("{count:.0} B")
+    } else if count < KB * KB {
+        format!("{:.1} KB", count / KB)
+    } else {
+        format!("{:.2} MB", count / (KB * KB))
+    }
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.display().to_string())
+}
