@@ -33,6 +33,8 @@ pub struct Model {
     pub note: Option<String>,
     /// The folder that opened has no config file; the offer to create one is pending.
     pub config_offer: bool,
+    /// The file or folder the tree keeps for a Paste.
+    pub clipboard: Option<PathBuf>,
 }
 
 impl Default for Model {
@@ -44,6 +46,7 @@ impl Default for Model {
             status: Status::hint("Drop a folder or image files anywhere in this window"),
             note: None,
             config_offer: false,
+            clipboard: None,
         }
     }
 }

@@ -215,6 +215,122 @@ pub fn on_tree_selection(tree: Rid, handler: impl FnMut(Rid) + 'static) {
     unsafe { raven::Rtree_view_set_selection_changed_callback(tree, Some(call), boxed(handler)) }
 }
 
+/// Right click of the tree: the row under the pointer is selected first; `at` is where
+/// the context menu is wanted, in the coordinates of the window.
+pub fn on_tree_context(tree: Rid, handler: impl FnMut(Rid, [f32; 2]) + 'static) {
+    unsafe extern "C" fn call(_: Rid, item: Rid, x: f32, y: f32, user_data: *mut c_void) {
+        unsafe { closure_of::<dyn FnMut(Rid, [f32; 2])>(user_data)(item, [x, y]) }
+    }
+    let handler = Box::new(handler) as Box<dyn FnMut(Rid, [f32; 2])>;
+    unsafe { raven::Rtree_view_set_context_callback(tree, Some(call), boxed(handler)) }
+}
+
+/// A menu without a bar: it opens wherever it is wanted, as a context menu.
+pub fn menu_create() -> Rid {
+    unsafe { raven::Rwidget_create(raven::R_WIDGET_MENU) }
+}
+
+pub fn menu_item(menu: Rid, text: &str) -> Rid {
+    let text = raven::cstr(text);
+    unsafe { raven::Rmenu_add_item(menu, text.as_ptr()) }
+}
+
+pub fn menu_separator(menu: Rid) {
+    unsafe { raven::Rmenu_add_separator(menu) };
+}
+
+/// Shows a shortcut next to an item and makes the keys trigger it.
+pub fn menu_item_shortcut(item: Rid, key: raven::RKey, modifiers: u32) {
+    unsafe { raven::Rmenu_item_set_shortcut(item, key, modifiers) };
+}
+
+pub fn on_menu_item(item: Rid, handler: impl FnMut() + 'static) {
+    unsafe extern "C" fn call(_: Rid, user_data: *mut c_void) {
+        unsafe { closure_of::<dyn FnMut()>(user_data)() }
+    }
+    let handler = Box::new(handler) as Box<dyn FnMut()>;
+    unsafe { raven::Rmenu_item_set_clicked_callback(item, Some(call), boxed(handler)) }
+}
+
+/// A one-line field with a placeholder.
+pub fn text_input(placeholder: &str) -> Rid {
+    let input = create(raven::R_WIDGET_TEXT_INPUT);
+    let placeholder = raven::cstr(placeholder);
+    unsafe { raven::Rtext_input_set_placeholder(input, placeholder.as_ptr()) };
+    input
+}
+
+pub fn menu_open(menu: Rid, window: Rid, at: [f32; 2]) {
+    unsafe { raven::Rmenu_open(menu, window, at[0], at[1]) };
+}
+
+thread_local! {
+    /// What the OK of an input dialog accepted, read right after it closes.
+    static DIALOG_TEXT: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    /// The result the open input dialog closed with.
+    static DIALOG_RESULT: std::cell::Cell<i32> = const { std::cell::Cell::new(0) };
+}
+
+unsafe extern "C" fn dialog_closed(_: Rid, result: c_int, _: *mut c_void) {
+    DIALOG_RESULT.with(|cell| cell.set(result));
+}
+
+/// Asks for a line of text: the `title`, a field that starts with `value`, Cancel and OK.
+/// OK answers to a click and to Enter in the field; `None` on Cancel and Escape.
+pub fn dialog_input(window: Rid, title: &str, value: &str) -> Option<String> {
+    let root = create(raven::R_WIDGET_VBOX);
+    padding(root, 18.0, 18.0, 18.0, 14.0);
+    set_spacing(root, 12.0);
+    add(root, label(title));
+    let input = text_input("");
+    set_text(input, value);
+    fill(input, 1.0);
+    add(root, input);
+    let buttons = create(raven::R_WIDGET_HBOX);
+    set_spacing(buttons, 8.0);
+    let spacer = create(raven::R_WIDGET_SPACER);
+    fill(spacer, 1.0);
+    add(buttons, spacer);
+    let cancel = flat_button("Cancel");
+    let ok = flat_button("OK");
+    add(buttons, cancel);
+    add(buttons, ok);
+    add(root, buttons);
+
+    DIALOG_TEXT.with(|cell| cell.borrow_mut().clear());
+    on_clicked(ok, move |_| {
+        DIALOG_TEXT.with(|cell| *cell.borrow_mut() = text(input));
+        unsafe { raven::Rdialog_close(input, 1) };
+    });
+    on_clicked(cancel, move |_| unsafe { raven::Rdialog_close(cancel, 0) });
+    on_event(input, move |event| {
+        if event.type_ == raven::R_EVENT_KEY_DOWN && event.key == raven::R_KEY_ENTER {
+            DIALOG_TEXT.with(|cell| *cell.borrow_mut() = text(input));
+            unsafe { raven::Rdialog_close(input, 1) };
+            return true;
+        }
+        false
+    });
+    // The focus goes after the opening: a dialog takes its content over and a widget
+    // focused before would keep none. The wait pumps the frames of the application.
+    unsafe {
+        raven::Rdialog_open(window, root, Some(dialog_closed), std::ptr::null_mut());
+        focus(input);
+        while raven::Rwindow_has_dialog(window) != 0 {
+            raven::Rwait_frame(0.1);
+        }
+    }
+    if DIALOG_RESULT.with(std::cell::Cell::get) != 1 {
+        return None;
+    }
+    let text = DIALOG_TEXT.with(|cell| std::mem::take(&mut *cell.borrow_mut()));
+    Some(text).filter(|text| !text.is_empty())
+}
+
+pub fn focus(widget: Rid) {
+    unsafe { raven::Rwidget_focus(widget) };
+}
+
 /// Input events of a widget, before the widget itself; the handler returns `true` to consume one.
 pub fn on_event(widget: Rid, handler: impl FnMut(&REvent) -> bool + 'static) {
     unsafe extern "C" fn call(_: Rid, event: *const REvent, user_data: *mut c_void) -> c_int {

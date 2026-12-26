@@ -426,7 +426,7 @@ impl Form {
                 combo
             }
             Control::Text => {
-                let input = text_input("");
+                let input = ffi::text_input("");
                 ffi::fill(input, 1.0);
                 ffi::add(line, input);
                 ffi::on_text_changed(input, move |text| crate::app::edit(path, json!(text)));
@@ -512,7 +512,7 @@ impl Form {
                     let line = ffi::create(raven::R_WIDGET_HBOX);
                     ffi::set_spacing(line, 6.0);
                     ffi::padding(line, LABEL_WIDTH, 0.0, 0.0, 0.0);
-                    let input = text_input(list.spec.placeholder);
+                    let input = ffi::text_input(list.spec.placeholder);
                     ffi::fill(input, 1.0);
                     ffi::add(line, input);
                     let remove = ffi::flat_button("×");
@@ -581,13 +581,6 @@ fn combo(line: Rid, labels: impl Iterator<Item = &'static str>) -> Rid {
     ffi::fill(combo, 1.0);
     ffi::add(line, combo);
     combo
-}
-
-fn text_input(placeholder: &str) -> Rid {
-    let input = ffi::create(raven::R_WIDGET_TEXT_INPUT);
-    let placeholder = raven::cstr(placeholder);
-    unsafe { raven::Rtext_input_set_placeholder(input, placeholder.as_ptr()) };
-    input
 }
 
 fn list_buttons(spec: &ListSpec) -> Rid {

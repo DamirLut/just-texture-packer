@@ -41,6 +41,8 @@ struct Ui {
     status_kind: Rid,
     status_message: Rid,
     status_details: Rid,
+    /// The context menu of the tree, built once.
+    tree_menu: Rid,
 }
 
 pub struct State {
@@ -142,7 +144,8 @@ impl App {
         if window == raven::R_INVALID_ID {
             return None;
         }
-        let ui: &'static Ui = Box::leak(Box::new(Ui::find(window)));
+        let ui: &'static mut Ui = Box::leak(Box::new(Ui::find(window)));
+        ui.tree_menu = tree_menu();
         let form = Form::build(find(window, "config.form"));
         let state = State {
             ui,
@@ -151,6 +154,7 @@ impl App {
             tree: Tree::default(),
         };
         STATE.with(|cell| *cell.borrow_mut() = Some(state));
+        let ui: &'static Ui = ui;
         wire(ui);
 
         if let Some(folder) = options.folder.clone().or_else(last_workspace) {
@@ -240,6 +244,7 @@ impl Ui {
             status_kind: find(window, "status.kind"),
             status_message: find(window, "status.message"),
             status_details: find(window, "status.details"),
+            tree_menu: raven::R_INVALID_ID,
         }
     }
 }
@@ -326,6 +331,15 @@ fn wire(ui: &'static Ui) {
             ffi::invalidate(state.ui.preview);
         })
     });
+    ffi::on_tree_context(ui.tree, |item, at| {
+        handle(|state| {
+            let selected = state.tree.selected(item);
+            if let (Some(workspace), Some(selected)) = (&mut state.model.workspace, selected) {
+                workspace.selected = Some(selected);
+            }
+            ffi::menu_open(state.ui.tree_menu, state.ui.window, at);
+        })
+    });
     ffi::on_checked(ui.show_frames, |shown| {
         handle(|state| {
             state.model.view.show_frames = shown;
@@ -333,6 +347,12 @@ fn wire(ui: &'static Ui) {
         })
     });
     raven::action_bind("workspace.open", |_, _| choose_folder());
+    raven::action_bind("tree.new_folder", |_, _| begin_new_folder());
+    raven::action_bind("tree.rename", |_, _| begin_rename());
+    raven::action_bind("tree.duplicate", |_, _| with(tree_duplicate));
+    raven::action_bind("tree.copy", |_, _| with(tree_copy));
+    raven::action_bind("tree.paste", |_, _| with(tree_paste));
+    raven::action_bind("tree.delete", |_, _| begin_delete());
     raven::action_bind("config.save", |_, _| {
         handle(|state| {
             let _ = save_config(state);
@@ -437,6 +457,411 @@ fn settle_unsaved() -> bool {
 
 fn close_requested() -> bool {
     settle_unsaved()
+}
+
+// ---------------------------------------------------------------------------
+//  What a row of the tree can become: the context menu and its shortcuts
+// ---------------------------------------------------------------------------
+
+/// The context menu of the tree: what a row of the sources can do. The shortcuts it
+/// shows are its own: they wait until no widget has taken the key for itself, so copy
+/// and paste inside a text field of the config stay the text field's.
+fn tree_menu() -> Rid {
+    let primary: u32 = if cfg!(target_os = "macos") {
+        raven::R_MOD_SUPER as u32
+    } else {
+        raven::R_MOD_CTRL as u32
+    };
+    let menu = ffi::menu_create();
+    let new_folder = ffi::menu_item(menu, "New Folder");
+    let rename = ffi::menu_item(menu, "Rename…");
+    let duplicate = ffi::menu_item(menu, "Duplicate");
+    ffi::menu_separator(menu);
+    let copy = ffi::menu_item(menu, "Copy");
+    let paste = ffi::menu_item(menu, "Paste");
+    ffi::menu_separator(menu);
+    let delete = ffi::menu_item(menu, "Delete");
+    ffi::menu_item_shortcut(new_folder, raven::R_KEY_N, primary);
+    ffi::menu_item_shortcut(rename, raven::R_KEY_F2, 0);
+    ffi::menu_item_shortcut(duplicate, raven::R_KEY_D, primary);
+    ffi::menu_item_shortcut(copy, raven::R_KEY_C, primary);
+    ffi::menu_item_shortcut(paste, raven::R_KEY_V, primary);
+    ffi::menu_item_shortcut(delete, raven::R_KEY_BACKSPACE, primary);
+    ffi::on_menu_item(new_folder, begin_new_folder);
+    ffi::on_menu_item(rename, begin_rename);
+    ffi::on_menu_item(duplicate, || with(tree_duplicate));
+    ffi::on_menu_item(copy, || with(tree_copy));
+    ffi::on_menu_item(paste, || with(tree_paste));
+    ffi::on_menu_item(delete, begin_delete);
+    menu
+}
+
+fn selected_rel(state: &State) -> Option<String> {
+    state.model.workspace.as_ref()?.selected.clone()
+}
+
+fn selected_path(state: &State) -> Option<PathBuf> {
+    let rel = selected_rel(state)?;
+    let root = state.model.workspace.as_ref()?.root.clone();
+    Some(if rel.is_empty() { root } else { root.join(rel) })
+}
+
+/// The rel of the folder a new entry lands in: the selected folder, the folder of the
+/// selected file, the root otherwise.
+fn target_folder(state: &State) -> String {
+    let Some(rel) = selected_rel(state) else {
+        return String::new();
+    };
+    if rel.is_empty() {
+        return String::new();
+    }
+    let is_dir = state
+        .tree
+        .entries
+        .iter()
+        .any(|entry| entry.is_dir && entry.rel == rel);
+    if is_dir {
+        rel
+    } else {
+        rel.rsplit_once('/')
+            .map(|(parent, _)| parent.to_string())
+            .unwrap_or_default()
+    }
+}
+
+fn say_hint(state: &mut State, message: &str) {
+    state.model.say(StatusKind::Hint, message, "");
+    refresh(state);
+}
+
+fn tree_copy(state: &mut State) {
+    let Some(source) = selected_path(state) else {
+        say_hint(state, "Select a file or a folder in the tree first");
+        return;
+    };
+    let name = file_name(&source);
+    state.model.clipboard = Some(source);
+    state.model.say(
+        StatusKind::Info,
+        format!("Copied {name}"),
+        "Paste it into a folder of the tree",
+    );
+    refresh(state);
+}
+
+fn tree_paste(state: &mut State) {
+    if state.model.workspace.is_none() {
+        say_hint(state, "Open a folder first");
+        return;
+    }
+    let Some(source) = state.model.clipboard.clone() else {
+        say_hint(state, "Nothing is copied yet: Copy something first");
+        return;
+    };
+    let target = target_folder(state);
+    let root = state
+        .model
+        .workspace
+        .as_ref()
+        .expect("checked above")
+        .root
+        .clone();
+    let place = if target.is_empty() {
+        "the folder".to_string()
+    } else {
+        target.clone()
+    };
+    match copy_into(&root, &target, &source) {
+        Ok(count) => {
+            state.tree = Tree::default();
+            if let Some(workspace) = &mut state.model.workspace {
+                workspace.selected = None;
+            }
+            state.model.say(
+                StatusKind::Info,
+                format!("Pasted {} into {place}", file_name(&source)),
+                format!("{count} file(s)"),
+            );
+        }
+        Err(error) => state.model.say(StatusKind::Error, "Cannot paste", error),
+    }
+    schedule(state, 0.0);
+    refresh(state);
+}
+
+fn tree_duplicate(state: &mut State) {
+    let Some(rel) = selected_rel(state) else {
+        say_hint(state, "Select a file or a folder in the tree first");
+        return;
+    };
+    if rel.is_empty() {
+        say_hint(state, "The root folder is the workspace itself");
+        return;
+    }
+    let root = state
+        .model
+        .workspace
+        .as_ref()
+        .expect("a selection needs a folder")
+        .root
+        .clone();
+    let abs = root.join(&rel);
+    let parent = rel
+        .rsplit_once('/')
+        .map(|(parent, _)| parent.to_string())
+        .unwrap_or_default();
+    let name = file_name(&abs);
+    let copy_name = |attempt: usize| -> String {
+        match (name.rsplit_once('.'), abs.is_dir()) {
+            (Some((stem, extension)), false) if attempt == 1 => {
+                format!("{stem} copy.{extension}")
+            }
+            (Some((stem, extension)), false) => format!("{stem} copy {attempt}.{extension}"),
+            _ if attempt == 1 => format!("{name} copy"),
+            _ => format!("{name} copy {attempt}"),
+        }
+    };
+    let landed = if parent.is_empty() {
+        root.join(&name)
+    } else {
+        root.join(&parent).join(&name)
+    };
+    let copy = (1..)
+        .map(|attempt| {
+            let rel = if parent.is_empty() {
+                copy_name(attempt)
+            } else {
+                format!("{parent}/{}", copy_name(attempt))
+            };
+            let dest = root.join(&rel);
+            (rel, dest)
+        })
+        .find(|(_, dest)| !dest.exists())
+        .ok_or_else(|| "No free name for the copy".to_string())
+        .and_then(|(rel, dest)| {
+            if abs.is_dir() {
+                copy_into(&root, &parent, &abs)?;
+                std::fs::rename(&landed, &dest).map_err(|error| error.to_string())?;
+            } else {
+                std::fs::copy(&abs, &dest).map_err(|error| error.to_string())?;
+            }
+            Ok(rel)
+        });
+    match copy {
+        Ok(rel) => {
+            state.tree = Tree::default();
+            if let Some(workspace) = &mut state.model.workspace {
+                workspace.selected = Some(rel);
+            }
+            state
+                .model
+                .say(StatusKind::Info, format!("Duplicated {name}"), "");
+        }
+        Err(error) => state
+            .model
+            .say(StatusKind::Error, "Cannot duplicate", error),
+    }
+    schedule(state, 0.0);
+    refresh(state);
+}
+
+/// Rename starts with a dialog: the dialog waits for the user, so nothing is borrowed
+/// across it.
+fn begin_rename() {
+    let target = with(|state| {
+        let workspace = state.model.workspace.as_ref()?;
+        let rel = workspace.selected.clone()?;
+        if rel.is_empty() {
+            return None;
+        }
+        Some((state.ui.window, workspace.root.clone(), rel))
+    });
+    let Some((window, root, rel)) = target else {
+        with(|state| say_hint(state, "Select a file or a folder in the tree first"));
+        return;
+    };
+    let name = file_name(&root.join(&rel));
+    let Some(new_name) = ffi::dialog_input(window, &format!("Rename {name}"), &name) else {
+        return;
+    };
+    if new_name.contains('/') {
+        with(|state| say_hint(state, "A name has no slashes in it"));
+        return;
+    }
+    with(|state| apply_rename(state, root, rel, new_name));
+}
+
+fn apply_rename(state: &mut State, root: PathBuf, rel: String, new_name: String) {
+    let parent = rel.rsplit_once('/').map(|(parent, _)| parent.to_string());
+    let source = root.join(&rel);
+    let dest = match &parent {
+        Some(parent) => root.join(parent).join(&new_name),
+        None => root.join(&new_name),
+    };
+    if dest == source {
+        return; // accepted as it was
+    }
+    if dest.exists() {
+        state.model.say(
+            StatusKind::Error,
+            "Cannot rename",
+            format!("{} is there already", dest.display()),
+        );
+        refresh(state);
+        return;
+    }
+    match std::fs::rename(&source, &dest) {
+        Ok(()) => {
+            state.tree = Tree::default();
+            if let Some(workspace) = &mut state.model.workspace {
+                workspace.selected = Some(match &parent {
+                    Some(parent) => format!("{parent}/{new_name}"),
+                    None => new_name.clone(),
+                });
+            }
+            state
+                .model
+                .say(StatusKind::Info, format!("Renamed to {new_name}"), "");
+        }
+        Err(error) => state
+            .model
+            .say(StatusKind::Error, "Cannot rename", error.to_string()),
+    }
+    schedule(state, 0.0);
+    refresh(state);
+}
+
+/// Delete asks first: it takes a file or a whole folder away.
+fn begin_delete() {
+    let target = with(|state| {
+        let workspace = state.model.workspace.as_ref()?;
+        let rel = workspace.selected.clone()?;
+        if rel.is_empty() {
+            return None;
+        }
+        Some((state.ui.window, workspace.root.clone(), rel))
+    });
+    let Some((window, root, rel)) = target else {
+        with(|state| say_hint(state, "Select a file or a folder in the tree first"));
+        return;
+    };
+    let abs = root.join(&rel);
+    let name = file_name(&abs);
+    let (title, text) = if abs.is_dir() {
+        (
+            raven::cstr("Delete the folder"),
+            raven::cstr(&format!("{name} and everything inside it go away. Delete?")),
+        )
+    } else {
+        (
+            raven::cstr("Delete the file"),
+            raven::cstr(&format!("{name} goes away. Delete?")),
+        )
+    };
+    let answer = unsafe {
+        raven::Rmessage_box(
+            window,
+            title.as_ptr(),
+            text.as_ptr(),
+            raven::R_MESSAGE_YES_NO,
+        )
+    };
+    if answer != raven::R_MESSAGE_RESULT_YES {
+        return;
+    }
+    with(|state| apply_delete(state, root, rel));
+}
+
+fn apply_delete(state: &mut State, root: PathBuf, rel: String) {
+    let abs = root.join(&rel);
+    let result = if abs.is_dir() {
+        std::fs::remove_dir_all(&abs)
+    } else {
+        std::fs::remove_file(&abs)
+    };
+    match result {
+        Ok(()) => {
+            state.tree = Tree::default();
+            if let Some(workspace) = &mut state.model.workspace {
+                workspace.selected = None;
+            }
+            if state.model.clipboard.as_deref() == Some(abs.as_path()) {
+                state.model.clipboard = None;
+            }
+            state
+                .model
+                .say(StatusKind::Info, format!("Deleted {}", file_name(&abs)), "");
+        }
+        Err(error) => state
+            .model
+            .say(StatusKind::Error, "Cannot delete", error.to_string()),
+    }
+    schedule(state, 0.0);
+    refresh(state);
+}
+
+/// A new folder goes into the selected folder, the folder of the selected file, the
+/// root otherwise; the name comes from a dialog.
+fn begin_new_folder() {
+    let target = with(|state| {
+        let workspace = state.model.workspace.as_ref()?;
+        Some((
+            state.ui.window,
+            workspace.root.clone(),
+            target_folder(state),
+        ))
+    });
+    let Some((window, root, base)) = target else {
+        with(|state| say_hint(state, "Open a folder first"));
+        return;
+    };
+    let Some(name) = ffi::dialog_input(window, "New folder", "New Folder") else {
+        return;
+    };
+    if name.contains('/') {
+        with(|state| say_hint(state, "A name has no slashes in it"));
+        return;
+    }
+    with(|state| apply_new_folder(state, root, base, name));
+}
+
+fn apply_new_folder(state: &mut State, root: PathBuf, base: String, name: String) {
+    let dir = if base.is_empty() {
+        root.join(&name)
+    } else {
+        root.join(&base).join(&name)
+    };
+    if dir.exists() {
+        state.model.say(
+            StatusKind::Error,
+            "Cannot create the folder",
+            format!("{} is there already", dir.display()),
+        );
+        refresh(state);
+        return;
+    }
+    match std::fs::create_dir_all(&dir) {
+        Ok(()) => {
+            state.tree = Tree::default();
+            if let Some(workspace) = &mut state.model.workspace {
+                workspace.selected = Some(if base.is_empty() {
+                    name.clone()
+                } else {
+                    format!("{base}/{name}")
+                });
+            }
+            state
+                .model
+                .say(StatusKind::Info, format!("Created {}", file_name(&dir)), "");
+        }
+        Err(error) => state.model.say(
+            StatusKind::Error,
+            "Cannot create the folder",
+            error.to_string(),
+        ),
+    }
+    schedule(state, 0.0);
+    refresh(state);
 }
 
 fn open(state: &mut State, folder: PathBuf) {

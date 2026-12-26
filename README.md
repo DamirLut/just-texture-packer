@@ -266,7 +266,8 @@ the right.
   the same defaults `jtp init` writes.
 - **Sources**: the folder as a tree, then every extra input as a second root. Files the pack
   uses are bright, the others are dimmed. Click a file to outline its frames on the page, a
-  folder to outline every frame inside it.
+  folder to outline every frame inside it. Right click for the context menu: new folder,
+  rename (`F2`), duplicate (`⌘D`), copy and paste (`⌘C` / `⌘V`) and delete (`⌘⌫`).
 - **Preview**: the page exactly as it is written, every frame outlined; `‹ ›` walk through
   the pages. Scroll to pan, a mouse wheel or `−` / `+` to zoom, double click or `Fit` to
   fit. Hover a sprite for its name, its place and size on the page, what the trimming took

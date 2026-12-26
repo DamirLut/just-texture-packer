@@ -107,7 +107,7 @@ fn main() {
 
     // A folder dropped anywhere in the window opens it and shows its atlas. It has no
     // config: the window offers to create one, and Enter takes Yes.
-    arm_dialog_answer(&session);
+    arm_dialog_answer(&session, 0.1);
     assert_eq!(drop(&session, &[&fixture.game], [600.0, 400.0]), 1);
     assert!(session.settle(SETTLE), "the first pack did not finish");
     let starter = std::fs::read_to_string(fixture.game.join(CONFIG_CANDIDATES[0]))
@@ -350,6 +350,70 @@ fn main() {
         status()
     );
 
+    // The context menu of the tree: a row selected, an action fired. A new folder goes
+    // into the root, the Enter of its dialog takes the proposed name.
+    arm_dialog_answer(&session, 0.1);
+    fire(&session, "tree.new_folder");
+    assert!(session.settle(SETTLE), "the new folder did not finish");
+    assert!(fixture.game.join("New Folder").is_dir(), "no folder came");
+
+    // Duplicate makes a copy next to the original.
+    click_row(&session, tree_view, "hero/tall-a.png");
+    fire(&session, "tree.duplicate");
+    assert!(session.settle(SETTLE), "the duplicate did not finish");
+    assert!(
+        fixture.game.join("hero/tall-a copy.png").is_file(),
+        "the copy was not made"
+    );
+
+    // Rename asks with the current name; a text is typed into it, Enter takes it.
+    click_row(&session, tree_view, "hero/tall-a copy.png");
+    arm_dialog_text(&session, "1");
+    arm_dialog_answer(&session, 0.5);
+    fire(&session, "tree.rename");
+    assert!(session.settle(SETTLE), "the rename did not finish");
+    assert!(
+        fixture.game.join("hero/tall-a copy.png1").is_file(),
+        "the file was not renamed"
+    );
+
+    // Delete asks first; Enter confirms and the file is gone.
+    click_row(&session, tree_view, "hero/tall-a copy.png1");
+    arm_dialog_answer(&session, 0.1);
+    fire(&session, "tree.delete");
+    assert!(session.settle(SETTLE), "the delete did not finish");
+    assert!(
+        !fixture.game.join("hero/tall-a copy.png1").exists(),
+        "the file was not deleted"
+    );
+
+    // Copy and paste: a file into the folder selected after it.
+    click_row(&session, tree_view, "crop/ghost.png");
+    fire(&session, "tree.copy");
+    let ui_row = inspect(|state| state.tree().folder_row("ui")).expect("the window");
+    click_item(&session, tree_view, ui_row.expect("the ui row"));
+    fire(&session, "tree.paste");
+    assert!(session.settle(SETTLE), "the paste did not finish");
+    assert!(fixture.game.join("ui/ghost.png").is_file(), "not pasted");
+
+    // The shortcut of the menu works the same: a duplicate by {primary}+D.
+    click_row(&session, tree_view, "hero/tall-a.png");
+    let primary: u32 = if cfg!(target_os = "macos") {
+        raven::R_MOD_SUPER as u32
+    } else {
+        raven::R_MOD_CTRL as u32
+    };
+    unsafe { raven::Rwindow_inject_key(session.window(), raven::R_KEY_D, 1, primary) };
+    unsafe { raven::Rwindow_inject_key(session.window(), raven::R_KEY_D, 0, primary) };
+    assert!(
+        session.settle(SETTLE),
+        "the duplicate by keys did not finish"
+    );
+    assert!(
+        fixture.game.join("hero/tall-a copy.png").is_file(),
+        "the shortcut did not duplicate"
+    );
+
     // A smaller page makes more pages; the buttons walk through them.
     app::edit(&["atlas", "maxWidth"], json!(80));
     app::edit(&["atlas", "maxHeight"], json!(80));
@@ -396,7 +460,7 @@ fn main() {
     assert_eq!(
         status().1,
         format!(
-            "Packed 19 frame(s) → {}",
+            "Packed 21 frame(s) → {}",
             fixture.game.join("atlas").display()
         )
     );
@@ -406,9 +470,9 @@ fn main() {
     eprintln!("window: ok");
 }
 
-/// Arms the next dialog of the window: every tick Enter is pressed into it, which takes
-/// the main button (Yes), until the dialog has taken it and the timer goes away.
-fn arm_dialog_answer(session: &Session) {
+/// Arms the next dialog of the window: every `delay` Enter is pressed into it, which
+/// takes the main button (Yes), until the dialog has taken it and the timer goes away.
+fn arm_dialog_answer(session: &Session, delay: f64) {
     unsafe extern "C" fn yes(timer: Rid, user_data: *mut c_void) {
         let window = user_data as Rid;
         if unsafe { raven::Rwindow_has_dialog(window) } == 0 {
@@ -420,7 +484,61 @@ fn arm_dialog_answer(session: &Session) {
             raven::Rtimer_destroy(timer);
         }
     }
-    unsafe { raven::Rtimer_create(0.1, 1, Some(yes), session.window() as usize as *mut c_void) };
+    unsafe {
+        raven::Rtimer_create(
+            delay,
+            1,
+            Some(yes),
+            session.window() as usize as *mut c_void,
+        )
+    };
+}
+
+thread_local! {
+    /// The text the next dialog of the window receives once it is up.
+    static DIALOG_TEXT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Types `text` into the next dialog of the window, once it is up.
+fn arm_dialog_text(session: &Session, text: &str) {
+    DIALOG_TEXT.with(|cell| *cell.borrow_mut() = Some(text.to_string()));
+    unsafe extern "C" fn type_later(timer: Rid, user_data: *mut c_void) {
+        let window = user_data as Rid;
+        if unsafe { raven::Rwindow_has_dialog(window) } == 0 {
+            return; // no dialog yet: the next tick types
+        }
+        let text = DIALOG_TEXT.with(|cell| std::mem::take(&mut *cell.borrow_mut()));
+        if let Some(text) = text {
+            let text = raven::cstr(&text);
+            unsafe {
+                raven::Rwindow_inject_text(window, text.as_ptr());
+                raven::Rtimer_destroy(timer);
+            }
+        }
+    }
+    unsafe {
+        raven::Rtimer_create(
+            0.25,
+            1,
+            Some(type_later),
+            session.window() as usize as *mut c_void,
+        )
+    };
+}
+
+/// Selects a row of the tree by its path inside the folder.
+fn click_row(session: &Session, tree: Rid, rel: &str) {
+    let item = inspect(|state| {
+        state
+            .tree()
+            .entries
+            .iter()
+            .find(|entry| entry.rel == rel)
+            .map(|entry| entry.item)
+    })
+    .expect("the window")
+    .unwrap_or_else(|| panic!("{rel} is not in the tree"));
+    click_item(session, tree, item);
 }
 
 /// What the window answers to things dropped at a point of it.
