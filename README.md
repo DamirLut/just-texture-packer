@@ -272,7 +272,8 @@ the right.
   the pages. Scroll to pan, a mouse wheel or `−` / `+` to zoom, double click or `Fit` to
   fit. Hover a sprite for its name, its place and size on the page, what the trimming took
   away, and its source image with the frame's place in it — the card stands next to the
-  sprite and the pixels of the source are the real ones.
+  sprite and the pixels of the source are the real ones. A click points the tree at the
+  sprite's row — at its folder when the file hides in a folded one; nothing folds open.
 - **Config**: every option of the config file with what it does, in sections that fold
   under their names. A change packs the preview again and is saved into the file at once,
   so `jtp pack` outside always sees what the window shows; what does not validate is

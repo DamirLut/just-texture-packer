@@ -301,6 +301,22 @@ fn wire(ui: &'static Ui) {
                 }
                 changed
             };
+            let clicked = state.model.view.clicked.take();
+            if let Some(source) = clicked.and_then(|frame| {
+                state
+                    .model
+                    .workspace
+                    .as_ref()
+                    .and_then(|workspace| workspace.packed.as_ref())
+                    .and_then(|packed| packed.frames.get(frame))
+                    .map(|frame| frame.source.clone())
+            }) && let Some(rel) = state.tree.point_at(&source)
+            {
+                if let Some(workspace) = &mut state.model.workspace {
+                    workspace.selected = Some(rel);
+                }
+                ffi::invalidate(state.ui.preview);
+            }
             if used {
                 ffi::invalidate(state.ui.preview);
             }

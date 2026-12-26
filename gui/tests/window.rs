@@ -168,6 +168,36 @@ fn main() {
     hover(&session, [4.0, 4.0]);
     assert_eq!(hovered(), None);
 
+    // A click on a sprite points the tree at its file, without folding anything open.
+    let source = packed(|packed| packed.frames[trimmed].source.clone()).expect("a pack");
+    let crop_item = inspect(|state| {
+        state
+            .tree()
+            .entries
+            .iter()
+            .find(|entry| entry.is_dir && entry.rel == "crop")
+            .map(|entry| entry.item)
+    })
+    .flatten()
+    .expect("the crop row");
+    let expanded_before = unsafe { raven::Rtree_item_is_expanded(crop_item) };
+    hover(&session, point_of(trimmed));
+    for press in [1, 0] {
+        unsafe { raven::Rwindow_inject_mouse_button(session.window(), raven::R_MOUSE_LEFT, press) };
+    }
+    session.frame();
+    let selected = opened(|workspace| workspace.selected.clone());
+    assert_eq!(
+        selected.as_deref(),
+        Some(source.as_str()),
+        "the tree did not point at the file of the sprite"
+    );
+    assert_eq!(
+        unsafe { raven::Rtree_item_is_expanded(crop_item) } != 0,
+        expanded_before != 0,
+        "the click folded a folder"
+    );
+
     // The wheel zooms around the pointer; a double click fits the page again.
     let fitted = zoom();
     hover(&session, point_of(plain));

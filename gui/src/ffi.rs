@@ -225,6 +225,20 @@ pub fn on_tree_context(tree: Rid, handler: impl FnMut(Rid, [f32; 2]) + 'static) 
     unsafe { raven::Rtree_view_set_context_callback(tree, Some(call), boxed(handler)) }
 }
 
+/// The selection of a tree item, by hand: it paints without folding anything open.
+pub fn tree_item_set_selected(item: Rid, selected: bool) {
+    unsafe { raven::Rtree_item_set_selected(item, selected as c_int) };
+}
+
+/// Whether the folder of a tree item is open.
+pub fn tree_item_expanded(item: Rid) -> bool {
+    unsafe { raven::Rtree_item_is_expanded(item) != 0 }
+}
+
+pub fn tree_multi_select(tree: Rid) {
+    unsafe { raven::Rtree_view_set_multi_select(tree, 1) };
+}
+
 /// A menu without a bar: it opens wherever it is wanted, as a context menu.
 pub fn menu_create() -> Rid {
     unsafe { raven::Rwidget_create(raven::R_WIDGET_MENU) }

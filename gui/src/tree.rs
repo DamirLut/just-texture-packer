@@ -22,6 +22,8 @@ pub struct Tree {
     /// The folder the rows were made for; another one makes them anew.
     folder: Option<std::path::PathBuf>,
     pub entries: Vec<Entry>,
+    /// The row the preview pointed at; its highlight is managed by hand.
+    pointed: Option<Rid>,
 }
 
 impl Tree {
@@ -33,6 +35,9 @@ impl Tree {
         if self.folder.as_deref() != Some(workspace.root.as_path()) {
             self.entries.clear();
             ffi::tree_clear(tree);
+            // The rows the preview points at are highlighted by hand: the selection of
+            // one paints in the multi mode without folding anything open.
+            ffi::tree_multi_select(tree);
             let folder_icon = ffi::icon("folder");
             let item = ffi::tree_add(tree, raven::R_INVALID_ID, &file_name(&workspace.root));
             ffi::tree_icon(item, folder_icon);
@@ -56,6 +61,43 @@ impl Tree {
                     .and_then(|workspace| workspace.packed.as_ref())
                     .is_some_and(|packed| packed.sources.iter().any(|rel| rel == &entry.rel));
             ffi::tree_color(entry.item, (!used).then_some(color));
+        }
+    }
+
+    /// Points at the row the sprite's file shows as: the file itself when its folders
+    /// are open, else the nearest folder of its line that is on the screen. Nothing
+    /// folds open; the rel to select comes back.
+    pub fn point_at(&mut self, rel: &str) -> Option<String> {
+        let (item, pointed) = self.visible_row(rel)?;
+        if let Some(previous) = self.pointed.replace(item) {
+            ffi::tree_item_set_selected(previous, false);
+        }
+        ffi::tree_item_set_selected(item, true);
+        Some(pointed)
+    }
+
+    /// The visible row of a path: the row itself, or the nearest folder of its line
+    /// that is not inside a folded folder.
+    fn visible_row(&self, rel: &str) -> Option<(Rid, String)> {
+        let mut current = rel.to_string();
+        loop {
+            let item = self.entries.iter().find(|entry| entry.rel == current)?.item;
+            if current.is_empty() {
+                return Some((item, current));
+            }
+            let parent_rel = current
+                .rsplit_once('/')
+                .map(|(parent, _)| parent.to_string())
+                .unwrap_or_default();
+            let parent = self
+                .entries
+                .iter()
+                .find(|entry| entry.is_dir && entry.rel == parent_rel)?;
+            if !ffi::tree_item_expanded(parent.item) {
+                current = parent_rel;
+                continue;
+            }
+            return Some((item, current));
         }
     }
 
