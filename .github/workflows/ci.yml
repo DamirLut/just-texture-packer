@@ -24,3 +24,27 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+
+  gui:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - name: X11, which Raven links to
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y libx11-dev
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: gui -> target
+      - run: scripts/fetch-raven.sh
+        shell: bash
+      - run: cargo fmt --manifest-path gui/Cargo.toml --check
+      - run: cargo clippy --manifest-path gui/Cargo.toml --all-targets -- -D warnings
+      # The window test needs a display; without one it says so and passes.
+      - run: cargo test --manifest-path gui/Cargo.toml
