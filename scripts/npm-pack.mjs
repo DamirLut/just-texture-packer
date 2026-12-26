@@ -65,9 +65,11 @@ function writeJson(file, value) {
 function buildPlatformPackages({ dist, version, out }) {
   const built = [];
   for (const [target, spec] of Object.entries(TARGETS)) {
-    const archive = path.join(dist, `jtp-${target}.tar.gz`);
-    if (!fs.existsSync(archive)) {
-      console.error(`warning: ${path.basename(archive)} is missing, skipping ${spec.pkg}`);
+    const archive = ["tar.gz", "zip"]
+      .map((extension) => path.join(dist, `jtp-${target}.${extension}`))
+      .find((file) => fs.existsSync(file));
+    if (!archive) {
+      console.error(`warning: no jtp-${target} archive in ${dist}, skipping ${spec.pkg}`);
       continue;
     }
     const dir = path.join(out, spec.pkg);
@@ -153,7 +155,7 @@ if (options.publish) {
       console.log(`${name}@${options.version} is already published, skipping`);
       continue;
     }
-    run("npm", ["publish", dir, "--provenance"]);
+    run("npm", ["publish", dir, "--access", "public", "--provenance"]);
   }
   console.log("published to npm");
 }
