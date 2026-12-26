@@ -22,14 +22,33 @@ same command line, the same reports and the same layout byte for byte — see
   musl) and Windows (x86_64 & arm64) are attached to every GitHub release.
 - To build from source: Rust 1.88+ (`cargo build --release`).
 
-## Install & run
+## Install
+
+macOS & Linux — one command, installs to `~/.local/bin`:
 
 ```bash
-# from a release archive
-tar xzf jtp-aarch64-apple-darwin.tar.gz && ./jtp --help
+curl -fsSL https://raw.githubusercontent.com/DamirLut/just-texture-packer/main/install.sh | sh
+```
 
-# or from source
-cargo build --release && ./target/release/jtp --help
+Windows — PowerShell, downloads the binary and adds it to the user PATH:
+
+```powershell
+irm https://raw.githubusercontent.com/DamirLut/just-texture-packer/main/install.ps1 | iex
+```
+
+Through a package manager (global install, like `bun i -g` was for the old CLI):
+
+```bash
+npm i -g just-texture-packer      # or: bun i -g just-texture-packer
+cargo install just-texture-packer
+```
+
+Or grab an archive from
+[Releases](https://github.com/DamirLut/just-texture-packer/releases): each one is a single
+static binary (`jtp` / `jtp.exe`), with a `.sha256` checksum next to every asset.
+
+```bash
+tar xzf jtp-aarch64-apple-darwin.tar.gz && ./jtp --help
 ```
 
 ## Quick start
