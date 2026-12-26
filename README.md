@@ -1,29 +1,35 @@
 # just-texture-packer
 
-Bun CLI that takes a folder of images, packs them into an optimized texture atlas and writes
-engine manifests next to it (PixiJS 8 first).
+Rust CLI that takes a folder of images, packs them into an optimized texture atlas and writes
+engine manifests next to it (PixiJS 8 first). One static binary, no runtime dependencies.
 
 - 🔍 scans a folder recursively, config lives in the folder root
 - ✂️ crops transparent borders (`crop`), replicates edges (`extrude`), pads sprites
 - 🎞️ turns GIFs / animated WebP and `name_001.png` sequences into **animations** automatically
 - 🧩 MaxRects packing, multi-page atlases, power-of-two pages — deterministic output
-- 🖼️ PNG atlas optimized with libvips/imagequant (`palette: 256` for pixel art)
-- 📄 format-neutral core: `PixiAdapter` today, any engine tomorrow
+- 🖼️ PNG pages, lossless truecolor
+- 📄 format-neutral core: PixiJS spritesheets today, other engines next
 - ✅ `--check` for CI, `--dry-run`, `--clean`
+
+A single `jtp` binary is about 1.7 MB. The predecessor was a Bun CLI built around `sharp`; its
+`bun build --compile` output was 140 MB and could not load `sharp` at all. This port keeps the
+same command line, the same reports and the same layout byte for byte — see
+[Differences from the TypeScript version](#differences-from-the-typescript-version).
 
 ## Requirements
 
-- [Bun](https://bun.sh) ≥ 1.4.5
-- macOS / Linux / Windows (pixel work is done by `sharp`)
+- Nothing at runtime: static binaries for macOS (Intel & Apple Silicon), Linux (x86_64 & arm64,
+  musl) and Windows (x86_64 & arm64) are attached to every GitHub release.
+- To build from source: Rust 1.88+ (`cargo build --release`).
 
 ## Install & run
 
 ```bash
-bun install
-bun run jtp --help
+# from a release archive
+tar xzf jtp-aarch64-apple-darwin.tar.gz && ./jtp --help
 
-# or as a bin from another project
-bun link            # then: jtp pack ./assets
+# or from source
+cargo build --release && ./target/release/jtp --help
 ```
 
 ## Quick start
@@ -35,29 +41,40 @@ jtp init ./assets
 # 2. pack
 jtp pack ./assets
 
-# assets/packer.config.ts -> ../client/public/sprites/{atlas.png,atlas.json}
+# assets/packer.config.json -> ./atlas/{atlas.png,atlas.json}
 ```
 
 ```
 input  /game/assets
-output /game/client/public/sprites
-✓ ../../game/client/public/sprites: 1 page · 16 frames · 2 animations
-  atlas.png  32×1024  1.3 KB  (16 frames)
+output /game/assets/atlas
+✓ packed 16 frames · 2 animations · 1 page → atlas
+  atlas.png  32×1024 · 1.3 KB  (16 frames)
   atlas.json
   source 8.7 KB → atlas 1.3 KB (−85%) · 16 ms
+  wrote 2 files
+```
+
+Output is colored in a terminal and plain when piped. `--clean` reports what it removed,
+`--check` reports stale artifacts with the reason (sources or config changed since the last pack):
+
+```
+  ✗ artifacts are stale — sources or config changed since the last pack:
+    atlas.png: differs
+    atlas.json: differs
+  wrote 1 file, removed 2 stale files: atlas-3.png, atlas-3.json
 ```
 
 ## CLI
 
 ```
 jtp pack [dir] [options]     scan <dir>, pack, write atlas + manifests
-jtp init [dir] [--json]      write a starter config (packer.config.ts)
+jtp init [dir] [--force]     write a starter config (packer.config.json)
 jtp help | jtp --version
 
   -c, --config <file>   config path (default: auto-discovered in <dir>)
   -o, --out <dir>       output directory (overrides config)
       --name <base>     atlas base name, e.g. atlas -> atlas.png / atlas.json
-  -f, --format <ids>    manifest formats, comma separated (pixi)
+  -f, --format <ids>    manifest formats, comma separated (available: pixi)
       --max-size <WxH>  max page size, e.g. 2048x2048
       --padding <n>     transparent gap between sprites
       --extrude <n>     edge replication around sprites
@@ -85,66 +102,63 @@ The manifest also carries `meta.hash` (sources + config + packer version).
 ## Config
 
 Auto-discovered in the input folder root, first match wins:
-`packer.config.ts` → `packer.config.js` → `jtp.config.ts` → `packer.config.json` → `.jtp.json`.
-`.ts` / `.js` configs are imported natively by Bun (default export).
+`packer.config.json` → `jtp.config.json` → `.jtp.json`.
 
-```ts
-/** @type {import("just-texture-packer").DeepPartial<import("just-texture-packer").Config>} */
-export default {
-  include: ["**/*.png", "**/*.{jpg,jpeg,webp,gif,avif}"],
-  exclude: ["**/.*/**"],
+```json
+{
+  "include": ["**/*.png", "**/*.{jpg,jpeg,webp,gif}"],
+  "exclude": ["**/.*/**"],
 
   // resolved relative to the config file (absolute paths allowed)
-  output: { dir: "../client/public/sprites", name: "atlas" },
+  "output": { "dir": "../client/public/sprites", "name": "atlas" },
 
-  atlas: {
-    maxWidth: 2048,
-    maxHeight: 2048,
-    powerOfTwo: true,
-    padding: 2, // transparent gap between sprites
-    extrude: 1, // replicated edge pixels (anti-bleeding)
-    allowRotation: false, // 90° CW rotation when it saves space
-    sort: "area-desc", // area-desc | height-desc | width-desc | name
-    maxPages: 32,
-    pageNaming: "{name}{page}.png", // atlas.png, atlas-2.png, …
+  "atlas": {
+    "maxWidth": 2048,
+    "maxHeight": 2048,
+    "powerOfTwo": true,
+    "padding": 2, // transparent gap between sprites
+    "extrude": 1, // replicated edge pixels (anti-bleeding)
+    "allowRotation": false, // 90° CW rotation when it saves space
+    "sort": "area-desc", // area-desc | height-desc | width-desc | name
+    "maxPages": 32,
+    "pageNaming": "{name}{page}.png" // atlas.png, atlas-2.png, …
   },
 
-  crop: {
-    mode: "auto", // auto = trim transparent borders, none = keep as-is
-    threshold: 1, // alpha <= threshold is transparent
-    animations: "union", // union | per-frame (crop rect for animation frames)
+  "crop": {
+    "mode": "auto", // auto = trim transparent borders, none = keep as-is
+    "threshold": 1, // alpha <= threshold is transparent
+    "animations": "union" // union | per-frame (crop rect for animation frames)
   },
 
-  encode: {
-    format: "png",
-    png: {
-      compressionLevel: 9,
-      palette: 256, // false = lossless truecolour, number = quantise
-      quality: 100,
-      effort: 8,
-      dither: 0,
-    },
+  "encode": {
+    "format": "png",
+    "png": { "compressionLevel": 9 } // 0–9; 0 = stored, 7–9 = smallest
   },
 
-  naming: {
-    template: "{path}", // ui/button.png -> ui/button
-    frameTemplate: "{name}_{index:03}", // hero/run -> hero/run_000
+  "naming": {
+    "template": "{path}", // ui/button.png -> ui/button
+    "frameTemplate": "{name}_{index:03}" // hero/run -> hero/run_000
   },
 
-  animations: {
-    auto: true,
-    animatedFiles: true, // GIF / animated WebP -> animation
-    sequences: true, // name_001.png, name-002.png -> animation
-    sequencePattern: "^(?<name>.+?)[-_ .]?(?<index>\\d+)$",
-    minSequenceLength: 2,
-    defaultFrameDuration: 100, // ms, used for numbered sequences
+  "animations": {
+    "auto": true,
+    "animatedFiles": true, // GIF / animated WebP -> animation
+    "sequences": true, // name_001.png, name-002.png -> animation
+    "sequencePattern": "^(?<name>.+?)[-_ .]?(?<index>\\d+)$",
+    "minSequenceLength": 2,
+    "defaultFrameDuration": 100 // ms, used for numbered sequences
   },
 
-  manifests: [{ format: "pixi", file: "atlas.json", version: 8 }],
+  "manifests": [{ "format": "pixi", "file": "atlas.json", "version": 8 }],
 
-  concurrency: 8,
-};
+  "concurrency": 8
+}
 ```
+
+The file above is plain JSON with comments shown for readability — comment syntax itself is not
+accepted; use `"//"`-free JSON (or keep notes in the repo README). Unknown keys are rejected:
+a config that still carries `encode.png.palette` from the TypeScript days fails with
+`Unrecognized key "palette"`.
 
 Precedence: **CLI flags > config file > defaults**. Nested objects are deep-merged, arrays replaced.
 
@@ -220,40 +234,48 @@ Pixi manifest (abridged):
 }
 ```
 
-## Extending
+## Differences from the TypeScript version
 
-### New manifest format
+The port was verified against a golden corpus recorded from the TypeScript CLI
+(17 cases: CLI parsing, init, packing, crop, rotation, multi-page, `--check`/`--clean`/`--json`,
+every error path, JPEG/WebP/GIF/16-bit-PNG sources). Layout, manifests, reports and exit codes
+match byte for byte, page pixels match exactly. The deliberate differences:
 
-1. `src/formats/myformat.ts` — implement `ManifestAdapter` (a zod options schema + `build(result, options, context)`),
-2. register it in `src/formats/index.ts`,
-3. use `manifests: [{ format: "myformat" }]` in the config.
+| Area                  | TypeScript                                       | Rust                                                  |
+| --------------------- | ------------------------------------------------ | ----------------------------------------------------- |
+| Binary                | Bun + sharp, 140 MB compiled                     | one static ~1.7 MB binary                             |
+| PNG page bytes        | libpng (libvips)                                 | pure-Rust encoder; pixels identical, bytes differ     |
+| JPEG / lossy WebP     | libjpeg-turbo / libwebp                          | pure-Rust decoders (this corpus decodes identically)  |
+| 16-bit PNG            | libvips (high byte)                              | high byte, pixels identical                           |
+| ICC / gamma profiles  | applied via lcms                                 | ignored, everything is treated as sRGB                |
+| AVIF input            | decoded                                          | not supported; dropped from the default `include`     |
+| `encode.png.palette`  | imagequant quantisation (+quality/effort/dither) | removed; pages are lossless truecolor                 |
+| Unknown config keys   | silently dropped                                 | validation error `unknown key "palette"`              |
+| Error texts           | zod / libvips / Bun wording                      | Rust-native messages (validation, decode, JSON parse) |
+| Config formats        | `.ts` / `.js` / `.json`                          | JSON only (`packer.config.json`)                      |
+| `init`                | `.ts` by default, `--json` for JSON              | always `packer.config.json`                           |
+| `sequencePattern`     | JavaScript regex                                 | Rust `regex` syntax (no lookaround/backreferences)    |
+| Pack without a config | failed with "No images found"                    | fixed: packs into the input folder                    |
+| `--verbose`           | `• codec  sharp`                                 | `• codec  image`                                      |
 
-`build()` receives a format-neutral `AtlasResult` (pages, frames, animations, hash) and returns
-file contents — adapters never touch pixels or the filesystem.
-
-### Different pixel backend
-
-`src/image/codec.ts` defines `ImageCodec` (`decode` + `encodePng`). The pipeline accepts a custom
-codec via `runPipeline({ codec })`, so a pure-JS/WASM implementation can replace `sharp`.
-
-### Different runtime
-
-All runtime-specific APIs (file system, globbing, hashing, argv, stdio, dynamic config import) sit
-behind `Platform` in `src/platform/contract.ts`, with a single Bun implementation in
-`src/platform/bun.ts`. Swap `platform` in `src/platform/index.ts` (or pass an implementation) to run
-the packer on another runtime — `Bun.*` does not appear anywhere else in the codebase.
-
-## Limitations
-
-- `bun build --compile` binaries cannot load `sharp` (native addons + `$bunfs`); run the CLI with
-  Bun (`bunx`/`jtp`) or ship `node_modules` alongside. A pure-JS codec would lift this.
-- v1 writes PNG pages only; WebP/AVIF pages and `@2x` scale variants are on the roadmap.
-- No watch mode yet (`--dry-run` + your own watcher is the workaround).
+A one-time `jtp pack` (or `--check` failing with `differs`) is expected on atlases generated by
+the TypeScript version: `meta.hash` includes the packer version, and PNG bytes differ.
 
 ## Development
 
 ```bash
-bun test          # 47 tests: packing invariants, crop, rotation, pipeline, CLI args, logger
-bun run typecheck
-bun run fmt
+cargo test          # unit tests + the golden parity corpus (tests/parity/cases)
+cargo fmt
+cargo clippy --all-targets
 ```
+
+The parity corpus was recorded from the TypeScript CLI, which is preserved in the
+`typescript-final` git tag together with the recorder (`tests/parity/record.ts` in that tag).
+The harness (`tests/parity.rs`) rebuilds every case workspace, runs the binary and compares
+stdout, stderr, exit codes, the output tree, manifest bytes and page pixels. Values that vary
+by design (durations, file sizes, hashes, versions, decoder messages) are normalized on both sides.
+
+## Limitations
+
+- AVIF sources are rejected; PNG, JPEG, GIF, WebP (lossless, lossy, animated) are decoded.
+- Pages are PNG only; WebP/AVIF pages and `@2x` scale variants are on the roadmap.
