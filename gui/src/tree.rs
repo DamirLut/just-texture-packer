@@ -77,11 +77,12 @@ impl Tree {
         }
     }
 
-    /// The file a row stands for.
+    /// The path inside the open folder a row stands for; folders count, and the root
+    /// row (the empty path) stands for everything.
     pub fn selected(&self, item: Rid) -> Option<String> {
         self.entries
             .iter()
-            .find(|entry| entry.item == item && !entry.is_dir)
+            .find(|entry| entry.item == item)
             .map(|entry| entry.rel.clone())
     }
 

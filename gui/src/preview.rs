@@ -42,6 +42,16 @@ pub struct AtlasView {
     /// Size of the view at the last paint.
     size: [f32; 2],
     textures: Vec<Rid>,
+    /// The source image of the hovered frame, decoded once and kept as a texture.
+    source_peek: Option<SourcePeek>,
+}
+
+/// The source image behind the hovered frame, ready to be drawn in its card.
+pub struct SourcePeek {
+    pub path: String,
+    texture: Rid,
+    pub width: u32,
+    pub height: u32,
 }
 
 impl Default for AtlasView {
@@ -55,6 +65,7 @@ impl Default for AtlasView {
             drag: None,
             size: [0.0, 0.0],
             textures: Vec::new(),
+            source_peek: None,
         }
     }
 }
@@ -116,7 +127,36 @@ impl AtlasView {
         for texture in self.textures.drain(..) {
             unsafe { raven::Rtexture_destroy(texture) };
         }
+        if let Some(peek) = self.source_peek.take() {
+            unsafe { raven::Rtexture_destroy(peek.texture) };
+        }
         self.hover = None;
+    }
+
+    /// Whether the source image of this path is already on hand.
+    pub fn peeked(&self, path: &str) -> bool {
+        self.source_peek
+            .as_ref()
+            .is_some_and(|peek| peek.path == path)
+    }
+
+    /// Keeps the decoded source image of the hovered frame; called on the UI thread,
+    /// where textures may be made.
+    pub fn set_peek(&mut self, path: String, width: u32, height: u32, data: &[u8]) {
+        if let Some(peek) = self.source_peek.take() {
+            unsafe { raven::Rtexture_destroy(peek.texture) };
+        }
+        let texture = unsafe {
+            raven::Rtexture_create_from_pixels(data.as_ptr(), width as i32, height as i32)
+        };
+        // Nearest keeps the pixels sharp while the card enlarges them.
+        unsafe { raven::Rtexture_set_filter(texture, raven::R_FILTER_NEAREST) };
+        self.source_peek = Some(SourcePeek {
+            path,
+            texture,
+            width,
+            height,
+        });
     }
 
     /// An input event on the view; `true` when it changes what is drawn.
@@ -303,6 +343,7 @@ impl AtlasView {
                 .get(*index)
                 .is_some_and(|frame| frame.page == self.page)
         });
+        let mut hovered_rect = None;
         for (index, frame) in packed
             .frames
             .iter()
@@ -311,6 +352,7 @@ impl AtlasView {
         {
             let on_view = to_view(frame.region, origin, zoom);
             if Some(index) == hovered {
+                hovered_rect = Some(on_view);
                 painter.rect(on_view, 0.0, colors.accent.with_alpha(0.18));
                 painter.outline(on_view, 0.0, 2.0, colors.accent);
                 if frame.trimmed && !frame.rotated {
@@ -336,8 +378,15 @@ impl AtlasView {
                 painter.outline(on_view, 0.0, 1.0, Color::WHITE.with_alpha(0.16));
             }
         }
-        if let Some(frame) = hovered.and_then(|index| packed.frames.get(index)) {
-            card(painter, height, frame, &colors);
+        if let (Some(frame), Some(on_view)) = (
+            hovered.and_then(|index| packed.frames.get(index)),
+            hovered_rect,
+        ) {
+            let peek = self
+                .source_peek
+                .as_ref()
+                .filter(|peek| peek.path == frame.source);
+            card(painter, [width, height], on_view, frame, &colors, peek);
         }
     }
 }
@@ -389,13 +438,21 @@ fn checkerboard(painter: &Painter, [x, y, w, h]: Rect, view: [f32; 2]) {
     }
 }
 
-/// What the pointer is on: the frame's names and numbers, and the frame in its source image.
-fn card(painter: &Painter, view_height: f32, frame: &PackedFrame, colors: &Colors) {
+/// What the pointer is on: the frame's names and numbers, and the frame in its source
+/// image. The card stands next to the frame it talks about.
+fn card(
+    painter: &Painter,
+    view: [f32; 2],
+    frame_rect: Rect,
+    frame: &PackedFrame,
+    colors: &Colors,
+    peek: Option<&SourcePeek>,
+) {
     const WIDTH: f32 = 380.0;
     const PAD: f32 = 12.0;
     const LINE: f32 = 19.0;
-    const LABEL: f32 = 80.0;
-    const DIAGRAM: f32 = 88.0;
+    const LABEL: f32 = 96.0;
+    const DIAGRAM: f32 = 96.0;
 
     let mono = unsafe { raven::Rfont_get_monospace() };
     let region = frame.region;
@@ -404,7 +461,7 @@ fn card(painter: &Painter, view_height: f32, frame: &PackedFrame, colors: &Color
         (
             "on the page",
             format!(
-                "x {}   y {}   ·   {} × {}",
+                "x {}  y {}  ·  {}×{}",
                 region.x, region.y, region.w, region.h
             ),
         ),
@@ -414,13 +471,13 @@ fn card(painter: &Painter, view_height: f32, frame: &PackedFrame, colors: &Color
     }
     // Only where it differs from what lies on the page.
     if frame.trimmed || frame.rotated {
-        lines.push(("size", format!("{} × {}", frame.size.w, frame.size.h)));
+        lines.push(("size", format!("{}×{}", frame.size.w, frame.size.h)));
     }
     if frame.trimmed {
         lines.push((
             "trimmed from",
             format!(
-                "{} × {}   at {}, {}",
+                "{}×{} at {},{}",
                 frame.source_size.w,
                 frame.source_size.h,
                 frame.source_offset.0,
@@ -442,23 +499,31 @@ fn card(painter: &Painter, view_height: f32, frame: &PackedFrame, colors: &Color
     }
 
     let height = PAD * 2.0 + 26.0 + lines.len() as f32 * LINE;
-    let card = [14.0, (view_height - height - 14.0).max(14.0), WIDTH, height];
-    painter.shadow(card, 10.0, 18.0, Color::BLACK.with_alpha(0.4));
-    painter.rect(card, 10.0, colors.panel.with_alpha(0.97));
-    painter.outline(card, 10.0, 1.0, colors.border);
+    // Beside the frame, on the side with room for it; near its middle, within the view.
+    let [fx, fy, fw, fh] = frame_rect;
+    let x = if fx + fw + 16.0 + WIDTH <= view[0] - 8.0 {
+        fx + fw + 16.0
+    } else {
+        (fx - 16.0 - WIDTH).max(8.0)
+    };
+    let y = ((fy + fh / 2.0 - height / 2.0).max(8.0)).min(view[1] - height - 8.0);
+    let card_rect = [x, y, WIDTH, height];
+    painter.shadow(card_rect, 10.0, 18.0, Color::BLACK.with_alpha(0.4));
+    painter.rect(card_rect, 10.0, colors.panel.with_alpha(0.97));
+    painter.outline(card_rect, 10.0, 1.0, colors.border);
 
     let font = default_font();
-    let [x, y, _, _] = card;
     let text_width = WIDTH - PAD * 2.0 - DIAGRAM;
     let title = fit(&frame.name, mono, 14.0, text_width);
     painter.text(mono, 14.0, [x + PAD, y + PAD], &title, colors.text);
     for (row, (label, value)) in lines.iter().enumerate() {
         let at = [x + PAD, y + PAD + 29.0 + row as f32 * LINE];
         painter.text(font, 12.5, at, label, colors.dim);
-        painter.text(mono, 12.5, [at[0] + LABEL, at[1]], value, colors.text);
+        let value = fit(value, mono, 12.5, text_width - LABEL);
+        painter.text(mono, 12.5, [at[0] + LABEL, at[1]], &value, colors.text);
     }
     let diagram = [x + WIDTH - PAD - DIAGRAM, y + PAD];
-    geometry(painter, diagram, DIAGRAM, frame, colors, font);
+    geometry(painter, diagram, DIAGRAM, frame, colors, font, peek);
 }
 
 /// The source image, and where the frame's content sits in it.
@@ -469,17 +534,28 @@ fn geometry(
     frame: &PackedFrame,
     colors: &Colors,
     font: Rid,
+    peek: Option<&SourcePeek>,
 ) {
-    let largest = frame.source_size.w.max(frame.source_size.h) as f32;
-    let scale = (side - 22.0) / largest;
+    let (width, height, texture) = match peek {
+        Some(peek) => (peek.width as f32, peek.height as f32, Some(peek.texture)),
+        None => (frame.source_size.w as f32, frame.source_size.h as f32, None),
+    };
+    let scale = (side - 22.0) / width.max(height);
+    let scale = scale.min(8.0);
     let source = [
-        at[0] + (side - frame.source_size.w as f32 * scale) / 2.0,
-        at[1] + (side - 22.0 - frame.source_size.h as f32 * scale) / 2.0,
-        frame.source_size.w as f32 * scale,
-        frame.source_size.h as f32 * scale,
+        at[0] + (side - width * scale) / 2.0,
+        at[1] + (side - 18.0 - height * scale) / 2.0,
+        width * scale,
+        height * scale,
     ];
-    painter.rect(source, 2.0, colors.text.with_alpha(0.06));
-    painter.dashed_outline(source, 1.0, 4.0, 3.0, colors.dim);
+    match texture {
+        Some(texture) => painter.image(texture, source, 1.0),
+        None => {
+            // The image is still being decoded: the shape it will take.
+            painter.rect(source, 2.0, colors.text.with_alpha(0.06));
+            painter.dashed_outline(source, 1.0, 4.0, 3.0, colors.dim);
+        }
+    }
     let content = [
         source[0] + frame.source_offset.0 as f32 * scale,
         source[1] + frame.source_offset.1 as f32 * scale,
@@ -492,7 +568,10 @@ fn geometry(
         font,
         10.5,
         [at[0], at[1] + side - 14.0],
-        "source image",
+        &format!(
+            "source image · {} × {}",
+            frame.source_size.w, frame.source_size.h
+        ),
         colors.dim,
     );
 }

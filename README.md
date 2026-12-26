@@ -265,11 +265,13 @@ the right.
   the `packer.config.json` in its root; a folder without one is offered to create it, with
   the same defaults `jtp init` writes.
 - **Sources**: the folder as a tree, then every extra input as a second root. Files the pack
-  uses are bright, the others are dimmed. Click a file to outline its frames on the page.
+  uses are bright, the others are dimmed. Click a file to outline its frames on the page, a
+  folder to outline every frame inside it.
 - **Preview**: the page exactly as it is written, every frame outlined; `‹ ›` walk through
   the pages. Scroll to pan, a mouse wheel or `−` / `+` to zoom, double click or `Fit` to
   fit. Hover a sprite for its name, its place and size on the page, what the trimming took
-  away, and the frame drawn inside its source image.
+  away, and its source image with the frame's place in it — the card stands next to the
+  sprite and the pixels of the source are the real ones.
 - **Config**: every option of the config file with what it does and the TexturePacker setting
   it answers to, in sections that fold under their names. A change packs the preview again
   and is saved into the file at once, so `jtp pack` outside always sees what the window

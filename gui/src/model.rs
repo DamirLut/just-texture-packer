@@ -12,8 +12,9 @@ use just_texture_packer::config::validate::validate_config;
 use just_texture_packer::core::errors::JtpError;
 use just_texture_packer::core::logger::SilentLogger;
 use just_texture_packer::core::pipeline::{
-    PackReport, Packed, PipelineOptions, RunFlags, pack, run_pipeline,
+    PackReport, Packed, PackedFrame, PipelineOptions, RunFlags, pack, run_pipeline,
 };
+use just_texture_packer::image::decoder::decode_source;
 use just_texture_packer::utils::fs::write_file_atomic;
 use just_texture_packer::utils::hash::pretty_json;
 use just_texture_packer::utils::paths::resolve;
@@ -235,20 +236,39 @@ impl Workspace {
         Ok(())
     }
 
-    /// The frames a file puts on the atlas: its sprite, or the animation a numbered
-    /// file belongs to.
+    /// The frames a row of the tree puts on the atlas: a file gives its sprite, or the
+    /// animation a numbered file belongs to; a folder gives every frame inside it, the
+    /// root row (the empty path) every frame at all.
     pub fn frames_of(&self, rel: &str) -> Vec<usize> {
         let Some(packed) = &self.packed else {
             return Vec::new();
         };
         let stem = rel.rsplit_once('.').map_or(rel, |(stem, _)| stem);
+        let of_file = |frame: &PackedFrame| {
+            frame.source == rel || (frame.animation.is_some() && numbered(stem, &frame.source))
+        };
+        // A path no frame answers to is a folder: everything whose file lies under it
+        // goes, and the empty path of the root row takes the lot.
+        let folder = rel.is_empty() || !packed.frames.iter().any(of_file);
+        if !folder {
+            return packed
+                .frames
+                .iter()
+                .enumerate()
+                .filter(|(_, frame)| of_file(frame))
+                .map(|(index, _)| index)
+                .collect();
+        }
+        let prefix = if rel.is_empty() {
+            String::new()
+        } else {
+            format!("{rel}/")
+        };
         packed
             .frames
             .iter()
             .enumerate()
-            .filter(|(_, frame)| {
-                frame.source == rel || (frame.animation.is_some() && numbered(stem, &frame.source))
-            })
+            .filter(|(_, frame)| frame.source.starts_with(&prefix))
             .map(|(index, _)| index)
             .collect()
     }
@@ -392,6 +412,24 @@ pub fn run_job(
                 }),
         };
         crate::ffi::post(move || deliver(task, result));
+    });
+}
+
+/// Decodes the source image of a frame on a worker thread and hands the pixels of its
+/// first frame to `deliver` on the UI thread; nothing arrives when it cannot be read.
+pub fn decode_peek(
+    root: PathBuf,
+    source: String,
+    deliver: impl FnOnce(String, u32, u32, Vec<u8>) + Send + 'static,
+) {
+    crate::ffi::spawn(move || {
+        let decoded = decode_source(&root.join(&source), &source)
+            .ok()
+            .and_then(|raw| raw.frames.into_iter().next())
+            .map(|frame| (frame.width, frame.height, frame.data));
+        if let Some((width, height, data)) = decoded {
+            crate::ffi::post(move || deliver(source, width, height, data));
+        }
     });
 }
 

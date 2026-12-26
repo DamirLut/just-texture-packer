@@ -243,6 +243,52 @@ fn main() {
         animation
     );
 
+    // A folder of the tree selects every frame inside it; the root row, all of them.
+    let item = inspect(|state| {
+        state
+            .tree()
+            .entries
+            .iter()
+            .find(|entry| entry.is_dir && entry.rel == "hero")
+            .map(|entry| entry.item)
+    })
+    .expect("the window")
+    .expect("the hero folder");
+    click_item(&session, tree_view, item);
+    let (selected, frames) = opened(|workspace| {
+        (
+            workspace.selected.clone(),
+            workspace.frames_of(workspace.selected.as_deref().unwrap_or_default()),
+        )
+    });
+    assert_eq!(selected.as_deref(), Some("hero"));
+    assert_eq!(frames.len(), 5, "{frames:?}");
+    let sources: Vec<String> = packed(|packed| {
+        frames
+            .iter()
+            .map(|index| packed.frames[*index].source.clone())
+            .collect()
+    })
+    .expect("a pack");
+    assert!(
+        sources.iter().all(|source| source.starts_with("hero/")),
+        "{sources:?}"
+    );
+    picture(&session, "04b-folder-selected");
+    let item = inspect(|state| {
+        state
+            .tree()
+            .entries
+            .iter()
+            .find(|entry| entry.is_dir && entry.rel.is_empty())
+            .map(|entry| entry.item)
+    })
+    .expect("the window")
+    .expect("the root row");
+    click_item(&session, tree_view, item);
+    let total = packed(|packed| packed.frames.len()).expect("a pack");
+    assert_eq!(opened(|workspace| workspace.frames_of("").len()), total);
+
     // A folder dropped on the window is copied into the open folder, file by file.
     assert_eq!(drop(&session, &[&fixture.shared], [600.0, 400.0]), 1);
     assert!(
@@ -491,6 +537,7 @@ fn picture(session: &Session, step: &str) {
     let Some(folder) = std::env::var_os(PICTURES) else {
         return;
     };
+    std::fs::create_dir_all(&folder).expect("the pictures folder");
     let path = PathBuf::from(folder).join(format!("{step}.png"));
     session.snapshot(&path).expect("a picture of the window");
 }

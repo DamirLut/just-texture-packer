@@ -287,7 +287,14 @@ fn wire(ui: &'static Ui) {
                 let Model {
                     view, workspace, ..
                 } = &mut state.model;
-                view.event(event, preview_of(workspace.as_ref()))
+                let hovered = view.hover;
+                let changed = view.event(event, preview_of(workspace.as_ref()));
+                if view.hover != hovered
+                    && let Some(frame) = view.hover
+                {
+                    request_peek(state, frame);
+                }
+                changed
             };
             if used {
                 ffi::invalidate(state.ui.preview);
@@ -543,6 +550,28 @@ fn create_starter_config(state: &mut State) {
             .say(StatusKind::Error, "Cannot create the config", error.message),
     }
     refresh(state);
+}
+
+/// Makes sure the source image of the hovered frame is on hand for its card.
+fn request_peek(state: &State, frame: usize) {
+    let Some((root, source)) = state.model.workspace.as_ref().and_then(|workspace| {
+        workspace
+            .packed
+            .as_ref()
+            .and_then(|packed| packed.frames.get(frame))
+            .map(|frame| (workspace.root.clone(), frame.source.clone()))
+    }) else {
+        return;
+    };
+    if state.model.view.peeked(&source) {
+        return;
+    }
+    crate::model::decode_peek(root, source, |path, width, height, data| {
+        with(|state| {
+            state.model.view.set_peek(path, width, height, &data);
+            ffi::invalidate(state.ui.preview);
+        });
+    });
 }
 
 fn save_config(state: &mut State) -> Result<(), String> {
