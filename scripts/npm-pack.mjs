@@ -34,7 +34,12 @@ function parseArgs(argv) {
   for (const key of ["--dist", "--version", "--out"]) {
     if (!args[key]) throw new Error(`missing required argument ${key}`);
   }
-  return { dist: args["--dist"], version: args["--version"].replace(/^v/, ""), out: args["--out"], publish: !!args.publish };
+  return {
+    dist: path.resolve(args["--dist"]),
+    version: args["--version"].replace(/^v/, ""),
+    out: path.resolve(args["--out"]),
+    publish: !!args.publish,
+  };
 }
 
 function run(command, args, env) {
@@ -116,7 +121,6 @@ function smokeTest({ out }, wrapperDir, platforms) {
   }
   const result = spawnSync(process.execPath, [path.join(smoke, PKG, "bin", "jtp.js"), "--version"], {
     encoding: "utf8",
-    cwd: smoke,
   });
   if (result.status !== 0 || !result.stdout.includes(process.env.PACK_VERSION)) {
     throw new Error(`smoke test failed: ${result.stderr || result.stdout}`);
@@ -142,7 +146,14 @@ console.log(`  ${PKG}`);
 
 if (options.publish) {
   if (!process.env.NODE_AUTH_TOKEN) throw new Error("NODE_AUTH_TOKEN is not set");
-  for (const { dir } of platforms) run("npm", ["publish", dir, "--provenance"]);
-  run("npm", ["publish", wrapperDir, "--provenance"]);
+  const packages = [...platforms.map(({ spec, dir }) => ({ name: spec.pkg, dir })), { name: PKG, dir: wrapperDir }];
+  for (const { name, dir } of packages) {
+    const published = spawnSync("npm", ["view", `${name}@${options.version}`, "version"], { encoding: "utf8" });
+    if (published.status === 0) {
+      console.log(`${name}@${options.version} is already published, skipping`);
+      continue;
+    }
+    run("npm", ["publish", dir, "--provenance"]);
+  }
   console.log("published to npm");
 }

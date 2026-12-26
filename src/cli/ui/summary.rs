@@ -104,7 +104,8 @@ fn count(value: usize, noun: &str) -> String {
 
 fn out_dir_label(cwd: &Path, out_dir: &Path) -> String {
     pathdiff::diff_paths(out_dir, cwd)
-        .map(|relative| relative.to_string_lossy().into_owned())
+        // The report speaks in forward slashes, on Windows too.
+        .map(|relative| relative.to_string_lossy().replace('\\', "/"))
         .filter(|relative| !relative.is_empty())
         .unwrap_or_else(|| ".".to_string())
 }

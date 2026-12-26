@@ -112,7 +112,7 @@ fn run_case(case: &Path) -> Result<(), String> {
         );
         let exit_code = format!("{}\n", output.status.code().unwrap_or(-1));
         compare_text(
-            &read_or(&expected.join("exit_code")),
+            &normalize(&read_or(&expected.join("exit_code")), &root),
             &exit_code,
             "exit code",
             &mut failures,
@@ -303,9 +303,21 @@ fn is_png(bytes: &[u8]) -> bool {
 
 fn normalize(input: &str, root: &Path) -> String {
     let real_root = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    // The goldens speak in forward slashes and \n: Windows paths say \ where they say /,
+    // canonicalize hands its verbatim \\?\ prefix over, and a checkout with autocrlf
+    // hands the goldens back with \r\n.
+    let plain_of = |path: &Path| {
+        path.to_string_lossy()
+            .replace("\\\\?\\", "")
+            .replace(['\\', '/'], "/")
+    };
     let text = input
-        .replace(real_root.to_string_lossy().as_ref(), "<ROOT>")
-        .replace(root.to_string_lossy().as_ref(), "<ROOT>");
+        .replace("\\\\?\\", "")
+        .replace('\r', "")
+        .replace("\\\\", "/")
+        .replace('\\', "/")
+        .replace(plain_of(&real_root).as_str(), "<ROOT>")
+        .replace(plain_of(root).as_str(), "<ROOT>");
     let patterns = &*PATTERNS;
     let text = patterns
         .root_tokens
