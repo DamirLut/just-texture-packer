@@ -94,5 +94,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+      - id: published
+        name: Check whether this version is already on crates.io
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
+          if curl -sfA "just-texture-packer-release" "https://crates.io/api/v1/crates/just-texture-packer" | grep -q "\"num\":\"$version\""; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
       - run: cargo publish
-        if: env.CARGO_REGISTRY_TOKEN != ''
+        if: env.CARGO_REGISTRY_TOKEN != '' && steps.published.outputs.published == 'false'
