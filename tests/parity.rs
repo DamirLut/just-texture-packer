@@ -312,6 +312,7 @@ fn normalize(input: &str, root: &Path) -> String {
             .replace(['\\', '/'], "/")
     };
     let text = input
+        .replace("\\\\?\\", "")
         .replace('\r', "")
         .replace("\\\\", "/")
         .replace('\\', "/")
