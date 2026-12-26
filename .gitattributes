@@ -1,0 +1,8 @@
+tests/parity/** text eol=lf
+
+# The corpus holds real images: they are bytes, never line endings.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
