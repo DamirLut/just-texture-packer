@@ -67,13 +67,33 @@ impl Tree {
     /// Points at the row the sprite's file shows as: the file itself when its folders
     /// are open, else the nearest folder of its line that is on the screen. Nothing
     /// folds open; the rel to select comes back.
-    pub fn point_at(&mut self, rel: &str) -> Option<String> {
+    pub fn point_at(&mut self, tree: Rid, rel: &str) -> Option<String> {
         let (item, pointed) = self.visible_row(rel)?;
-        if let Some(previous) = self.pointed.replace(item) {
+        self.clear_point(tree);
+        ffi::tree_item_set_selected(item, true);
+        self.pointed = Some(item);
+        Some(pointed)
+    }
+
+    /// Takes the hand-made highlight of a row away, with the selection of the tree.
+    pub fn clear_point(&mut self, tree: Rid) {
+        if let Some(previous) = self.pointed.take() {
             ffi::tree_item_set_selected(previous, false);
         }
-        ffi::tree_item_set_selected(item, true);
-        Some(pointed)
+        ffi::tree_clear_selection(tree);
+    }
+
+    /// Every selected row, top to bottom.
+    pub fn selected_rels(&self, tree: Rid) -> Vec<String> {
+        ffi::tree_selection(tree)
+            .into_iter()
+            .filter_map(|item| {
+                self.entries
+                    .iter()
+                    .find(|entry| entry.item == item)
+                    .map(|entry| entry.rel.clone())
+            })
+            .collect()
     }
 
     /// The paths of every file row, for the frame lookups of the model.
@@ -88,26 +108,32 @@ impl Tree {
     /// The visible row of a path: the row itself, or the nearest folder of its line
     /// that is not inside a folded folder.
     fn visible_row(&self, rel: &str) -> Option<(Rid, String)> {
-        let mut current = rel.to_string();
-        loop {
-            let item = self.entries.iter().find(|entry| entry.rel == current)?.item;
-            if current.is_empty() {
-                return Some((item, current));
-            }
-            let parent_rel = current
-                .rsplit_once('/')
-                .map(|(parent, _)| parent.to_string())
-                .unwrap_or_default();
+        // The walk goes from the root down the chain of the path: a row is on the
+        // screen only while every folder above it is open, so the first folded folder
+        // is where the pointing stops.
+        let mut visible = String::new();
+        let mut rest = rel;
+        while !rest.is_empty() {
+            let (segment, tail) = match rest.split_once('/') {
+                Some((parent, rest)) => (parent, Some(rest)),
+                None => (rest, None),
+            };
             let parent = self
                 .entries
                 .iter()
-                .find(|entry| entry.is_dir && entry.rel == parent_rel)?;
+                .find(|entry| entry.is_dir && entry.rel == visible)?;
             if !ffi::tree_item_expanded(parent.item) {
-                current = parent_rel;
-                continue;
+                break;
             }
-            return Some((item, current));
+            visible = if visible.is_empty() {
+                segment.to_string()
+            } else {
+                format!("{visible}/{segment}")
+            };
+            rest = tail.unwrap_or("");
         }
+        let item = self.entries.iter().find(|entry| entry.rel == visible)?.item;
+        Some((item, visible))
     }
 
     /// The folder a drop lands in: the row under the pointer, or the open folder itself.

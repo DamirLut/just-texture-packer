@@ -267,8 +267,9 @@ the right.
 - **Sources**: the folder as a tree, then every extra input as a second root. Files the pack
   uses are bright, the others are dimmed. Click a file to outline its frame on the page (a
   numbered file outlines its own frame, not the whole animation), a folder to outline every
-  frame inside it. Right click for the context menu: new folder, rename (`F2`), duplicate
-  (`⌘D`), copy and paste (`⌘C` / `⌘V`) and delete (`⌘⌫`).
+  frame inside it; several rows — `Ctrl`/`⌘` + click, `Shift` + click for a range — outline
+  all of them, a click on the empty page clears. Right click for the context menu: new
+  folder, rename (`F2`), duplicate (`⌘D`), copy and paste (`⌘C` / `⌘V`) and delete (`⌘⌫`).
 - **Preview**: the page exactly as it is written, every frame outlined; `‹ ›` walk through
   the pages. Scroll to pan, a mouse wheel or `−` / `+` to zoom, double click or `Fit` to
   fit. Hover a sprite for its name, its place and size on the page, what the trimming took

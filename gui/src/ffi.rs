@@ -239,6 +239,20 @@ pub fn tree_multi_select(tree: Rid) {
     unsafe { raven::Rtree_view_set_multi_select(tree, 1) };
 }
 
+/// Every selected row of the tree, top to bottom.
+pub fn tree_selection(tree: Rid) -> Vec<Rid> {
+    unsafe {
+        let count = raven::Rtree_view_get_selection_count(tree);
+        (0..count)
+            .map(|index| raven::Rtree_view_get_selection(tree, index))
+            .collect()
+    }
+}
+
+pub fn tree_clear_selection(tree: Rid) {
+    unsafe { raven::Rtree_view_clear_selection(tree) };
+}
+
 /// A menu without a bar: it opens wherever it is wanted, as a context menu.
 pub fn menu_create() -> Rid {
     unsafe { raven::Rwidget_create(raven::R_WIDGET_MENU) }

@@ -41,8 +41,10 @@ pub struct AtlasView {
     drag: Option<[f32; 2]>,
     /// Where a press began; a release there without a pan is a click on a frame.
     pressed: Option<[f32; 2]>,
-    /// The frame a click landed on; read and cleared by the app.
-    pub clicked: Option<usize>,
+    /// Whether a click without a pan landed since the last look of the app.
+    pub clicked: bool,
+    /// The frame that click landed on, when it was on one.
+    pub clicked_frame: Option<usize>,
     /// Size of the view at the last paint.
     size: [f32; 2],
     textures: Vec<Rid>,
@@ -68,7 +70,8 @@ impl Default for AtlasView {
             hover: None,
             drag: None,
             pressed: None,
-            clicked: None,
+            clicked: false,
+            clicked_frame: None,
             size: [0.0, 0.0],
             textures: Vec::new(),
             source_peek: None,
@@ -198,13 +201,15 @@ impl AtlasView {
             } else {
                 self.drag = Some(at);
                 self.pressed = Some(at);
-                self.clicked = None;
+                self.clicked = false;
+                self.clicked_frame = None;
             }
             return true;
         }
         if event.type_ == raven::R_EVENT_MOUSE_UP {
             self.drag = None;
-            self.clicked = self.pressed.take().and_then(|_| self.frame_at(at, packed));
+            self.clicked_frame = self.pressed.take().and_then(|_| self.frame_at(at, packed));
+            self.clicked = true;
             return true;
         }
         if event.type_ == raven::R_EVENT_MOUSE_WHEEL {

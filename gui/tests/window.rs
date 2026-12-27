@@ -188,7 +188,7 @@ fn main() {
     session.frame();
     let selected = opened(|workspace| workspace.selected.clone());
     assert_eq!(
-        selected.as_deref(),
+        selected.first().map(String::as_str),
         Some(source.as_str()),
         "the tree did not point at the file of the sprite"
     );
@@ -240,12 +240,12 @@ fn main() {
             (
                 workspace.selected.clone(),
                 workspace.frames_of(
-                    workspace.selected.as_ref().expect("a selection"),
+                    workspace.selected.first().expect("a selection"),
                     &frame_files,
                 ),
             )
         }),
-        (Some("hero/tall-a.png".to_string()), vec![tall_a])
+        (vec!["hero/tall-a.png".to_string()], vec![tall_a])
     );
 
     // A numbered file stands for its whole animation.
@@ -275,7 +275,7 @@ fn main() {
     // A numbered file of the tree is one frame of the animation: its own, not the lot.
     let own = opened(|workspace| {
         workspace.frames_of(
-            workspace.selected.as_deref().expect("a selection"),
+            workspace.selected.first().expect("a selection"),
             &frame_files,
         )
     });
@@ -283,7 +283,7 @@ fn main() {
     assert_eq!(own, vec![animation[0]], "block_00 is the first frame");
     assert_eq!(
         opened(|workspace| workspace.frames_of(
-            workspace.selected.as_deref().expect("a selection"),
+            workspace.selected.first().expect("a selection"),
             &frame_files
         )),
         own
@@ -292,7 +292,7 @@ fn main() {
     click_row(&session, tree_view, "ui/block_01.png");
     let other = opened(|workspace| {
         workspace.frames_of(
-            workspace.selected.as_deref().expect("a selection"),
+            workspace.selected.first().expect("a selection"),
             &frame_files,
         )
     });
@@ -313,13 +313,10 @@ fn main() {
     let (selected, frames) = opened(|workspace| {
         (
             workspace.selected.clone(),
-            workspace.frames_of(
-                workspace.selected.as_deref().unwrap_or_default(),
-                &frame_files,
-            ),
+            workspace.frames_of_selected(&frame_files),
         )
     });
-    assert_eq!(selected.as_deref(), Some("hero"));
+    assert_eq!(selected.first().map(String::as_str), Some("hero"));
     assert_eq!(frames.len(), 5, "{frames:?}");
     let sources: Vec<String> = packed(|packed| {
         frames
@@ -346,7 +343,7 @@ fn main() {
     click_item(&session, tree_view, item);
     let total = packed(|packed| packed.frames.len()).expect("a pack");
     assert_eq!(
-        opened(|workspace| workspace.frames_of("", &frame_files).len()),
+        opened(|workspace| workspace.frames_of_selected(&frame_files).len()),
         total
     );
 

@@ -301,8 +301,9 @@ fn wire(ui: &'static Ui) {
                 }
                 changed
             };
-            let clicked = state.model.view.clicked.take();
-            if let Some(source) = clicked.and_then(|frame| {
+            let clicked_frame = state.model.view.clicked_frame.take();
+            state.model.view.clicked = false;
+            let source = clicked_frame.and_then(|frame| {
                 state
                     .model
                     .workspace
@@ -310,12 +311,26 @@ fn wire(ui: &'static Ui) {
                     .and_then(|workspace| workspace.packed.as_ref())
                     .and_then(|packed| packed.frames.get(frame))
                     .map(|frame| frame.source.clone())
-            }) && let Some(rel) = state.tree.point_at(&source)
-            {
-                if let Some(workspace) = &mut state.model.workspace {
-                    workspace.selected = Some(rel);
+            });
+            match source {
+                // The tree points at the row of the sprite, nothing folds open.
+                Some(source) => {
+                    if let Some(rel) = state.tree.point_at(state.ui.tree, &source)
+                        && let Some(workspace) = &mut state.model.workspace
+                    {
+                        workspace.selected = vec![rel];
+                    }
+                    ffi::invalidate(state.ui.preview);
                 }
-                ffi::invalidate(state.ui.preview);
+                // A click landed since the last look, not on a sprite: on the empty
+                // page it lets the selection go.
+                None => {
+                    state.tree.clear_point(state.ui.tree);
+                    if let Some(workspace) = &mut state.model.workspace {
+                        workspace.selected = Vec::new();
+                    }
+                    ffi::invalidate(state.ui.preview);
+                }
             }
             if used {
                 ffi::invalidate(state.ui.preview);
@@ -339,9 +354,9 @@ fn wire(ui: &'static Ui) {
             ffi::label_set_text(state.ui.zoom_label, &format!("{zoom}%"));
         });
     });
-    ffi::on_tree_selection(ui.tree, |item| {
+    ffi::on_tree_selection(ui.tree, |_item| {
         handle(|state| {
-            let selected = state.tree.selected(item);
+            let selected = state.tree.selected_rels(state.ui.tree);
             if let Some(workspace) = &mut state.model.workspace {
                 workspace.selected = selected;
             }
@@ -352,7 +367,7 @@ fn wire(ui: &'static Ui) {
         handle(|state| {
             let selected = state.tree.selected(item);
             if let (Some(workspace), Some(selected)) = (&mut state.model.workspace, selected) {
-                workspace.selected = Some(selected);
+                workspace.selected = vec![selected];
             }
             ffi::menu_open(state.ui.tree_menu, state.ui.window, at);
         })
@@ -514,7 +529,7 @@ fn tree_menu() -> Rid {
 }
 
 fn selected_rel(state: &State) -> Option<String> {
-    state.model.workspace.as_ref()?.selected.clone()
+    state.model.workspace.as_ref()?.selected.first().cloned()
 }
 
 fn selected_path(state: &State) -> Option<PathBuf> {
@@ -592,7 +607,7 @@ fn tree_paste(state: &mut State) {
         Ok(count) => {
             state.tree = Tree::default();
             if let Some(workspace) = &mut state.model.workspace {
-                workspace.selected = None;
+                workspace.selected = Vec::new();
             }
             state.model.say(
                 StatusKind::Info,
@@ -668,7 +683,7 @@ fn tree_duplicate(state: &mut State) {
         Ok(rel) => {
             state.tree = Tree::default();
             if let Some(workspace) = &mut state.model.workspace {
-                workspace.selected = Some(rel);
+                workspace.selected = vec![rel];
             }
             state
                 .model
@@ -687,7 +702,7 @@ fn tree_duplicate(state: &mut State) {
 fn begin_rename() {
     let target = with(|state| {
         let workspace = state.model.workspace.as_ref()?;
-        let rel = workspace.selected.clone()?;
+        let rel = workspace.selected.first().cloned()?;
         if rel.is_empty() {
             return None;
         }
@@ -731,10 +746,10 @@ fn apply_rename(state: &mut State, root: PathBuf, rel: String, new_name: String)
         Ok(()) => {
             state.tree = Tree::default();
             if let Some(workspace) = &mut state.model.workspace {
-                workspace.selected = Some(match &parent {
+                workspace.selected = vec![match &parent {
                     Some(parent) => format!("{parent}/{new_name}"),
                     None => new_name.clone(),
-                });
+                }];
             }
             state
                 .model
@@ -752,7 +767,7 @@ fn apply_rename(state: &mut State, root: PathBuf, rel: String, new_name: String)
 fn begin_delete() {
     let target = with(|state| {
         let workspace = state.model.workspace.as_ref()?;
-        let rel = workspace.selected.clone()?;
+        let rel = workspace.selected.first().cloned()?;
         if rel.is_empty() {
             return None;
         }
@@ -800,7 +815,7 @@ fn apply_delete(state: &mut State, root: PathBuf, rel: String) {
         Ok(()) => {
             state.tree = Tree::default();
             if let Some(workspace) = &mut state.model.workspace {
-                workspace.selected = None;
+                workspace.selected = Vec::new();
             }
             if state.model.clipboard.as_deref() == Some(abs.as_path()) {
                 state.model.clipboard = None;
@@ -861,11 +876,11 @@ fn apply_new_folder(state: &mut State, root: PathBuf, base: String, name: String
         Ok(()) => {
             state.tree = Tree::default();
             if let Some(workspace) = &mut state.model.workspace {
-                workspace.selected = Some(if base.is_empty() {
+                workspace.selected = vec![if base.is_empty() {
                     name.clone()
                 } else {
                     format!("{base}/{name}")
-                });
+                }];
             }
             state
                 .model
@@ -1088,7 +1103,7 @@ fn dropped(state: &mut State, paths: &[String], at: [f32; 2]) {
         // The tree and the preview follow what landed.
         state.tree = Tree::default();
         if let Some(workspace) = &mut state.model.workspace {
-            workspace.selected = None;
+            workspace.selected = Vec::new();
         }
         let place = if target.is_empty() {
             "the folder".to_string()
@@ -1505,11 +1520,7 @@ fn preview_parts<'a>(
         );
     };
     let packed = workspace.packed.as_ref();
-    let selected = workspace
-        .selected
-        .as_deref()
-        .map(|rel| workspace.frames_of(rel, tree_files))
-        .unwrap_or_default();
+    let selected = workspace.frames_of_selected(tree_files);
     let note = match (packed, &workspace.pack_error, &job.running) {
         (Some(_), _, _) => Vec::new(),
         (None, Some(error), _) => [&error.message, error.hint.as_deref().unwrap_or("")]

@@ -85,8 +85,8 @@ pub struct Workspace {
     pub config_error: Option<String>,
     pub packed: Option<Packed>,
     pub pack_error: Option<JtpError>,
-    /// File selected in the tree, as its path inside the folder.
-    pub selected: Option<String>,
+    /// Paths selected in the tree, as they are inside the folder; empty when none.
+    pub selected: Vec<String>,
 }
 
 impl Workspace {
@@ -113,7 +113,7 @@ impl Workspace {
             config_error,
             packed: None,
             pack_error: None,
-            selected: None,
+            selected: Vec::new(),
         };
         workspace.revalidate();
         workspace
@@ -239,72 +239,93 @@ impl Workspace {
         Ok(())
     }
 
-    /// The frames a row of the tree puts on the atlas: a file gives its own sprite or
-    /// its own frame of an animation — one numbered file is one frame; a folder gives
-    /// every frame inside it, the root row (the empty path) every frame at all.
+    /// The frames the selected rows put on the atlas. Every row gives its own sprite
+    /// or its own frame of an animation — one numbered file is one frame; a folder
+    /// gives every frame inside it, the root row (the empty path) every frame at all.
     /// `tree_files` are the paths the tree lists, which number a numbered file among
     /// its siblings.
-    pub fn frames_of(&self, rel: &str, tree_files: &[String]) -> Vec<usize> {
+    pub fn frames_of_selected(&self, tree_files: &[String]) -> Vec<usize> {
         let Some(packed) = &self.packed else {
             return Vec::new();
         };
-        let stem = rel.rsplit_once('.').map_or(rel, |(stem, _)| stem);
-        let own = split_number(stem);
-        // The place of a numbered file among its numbered siblings (sorted) is the
-        // place of its frame inside the animation, however the files number themselves.
-        let rank = own.and_then(|(base, number)| {
-            let mut numbers: Vec<u32> = tree_files
-                .iter()
-                .filter_map(|file| {
-                    let stem = file
-                        .rsplit_once('.')
-                        .map_or(file.as_str(), |(stem, _)| stem);
-                    split_number(stem).and_then(|(file_base, n)| (file_base == base).then_some(n))
-                })
-                .collect();
-            numbers.sort_unstable();
-            numbers.iter().position(|&candidate| candidate == number)
-        });
-        let of_file = |frame: &PackedFrame| -> bool {
-            if frame.source == rel {
-                return true;
+        let mut frames: Vec<usize> = Vec::new();
+        for rel in &self.selected {
+            // A path no frame answers to is a folder: everything whose file lies
+            // under it goes, and the empty path of the root row takes the lot.
+            let folder = rel.is_empty()
+                || !packed
+                    .frames
+                    .iter()
+                    .any(|frame| self.row_matches(rel, frame, tree_files));
+            let prefix = if folder {
+                if rel.is_empty() {
+                    String::new()
+                } else {
+                    format!("{rel}/")
+                }
+            } else {
+                continue;
+            };
+            for (index, frame) in packed.frames.iter().enumerate() {
+                let taken = folder && frame.source.starts_with(&prefix)
+                    || (!folder && self.row_matches(rel, frame, tree_files));
+                if taken && !frames.contains(&index) {
+                    frames.push(index);
+                }
             }
-            let (Some((file_base, _)), Some(rank)) = (own, rank) else {
-                return false;
-            };
-            let Some((frame_base, _)) = split_number(&frame.name) else {
-                return false;
-            };
-            frame_base == file_base
-                && frame
-                    .animation
-                    .as_ref()
-                    .is_some_and(|animation| animation.index == rank)
-        };
-        // A path no frame answers to is a folder: everything whose file lies under it
-        // goes, and the empty path of the root row takes the lot.
-        let folder = rel.is_empty() || !packed.frames.iter().any(of_file);
-        if !folder {
-            return packed
-                .frames
-                .iter()
-                .enumerate()
-                .filter(|(_, frame)| of_file(frame))
-                .map(|(index, _)| index)
-                .collect();
         }
-        let prefix = if rel.is_empty() {
-            String::new()
-        } else {
-            format!("{rel}/")
+        frames.sort_unstable();
+        frames
+    }
+
+    /// The frames one row puts on the atlas.
+    pub fn frames_of(&self, rel: &str, tree_files: &[String]) -> Vec<usize> {
+        let Some(packed) = &self.packed else {
+            return Vec::new();
         };
         packed
             .frames
             .iter()
             .enumerate()
-            .filter(|(_, frame)| frame.source.starts_with(&prefix))
+            .filter(|(_, frame)| self.row_matches(rel, frame, tree_files))
             .map(|(index, _)| index)
             .collect()
+    }
+
+    /// Whether one row puts one frame on the atlas: its own sprite, its own frame of
+    /// an animation (a numbered file and the frame it numbers), or a file inside it
+    /// (a folder, the root row takes the lot).
+    fn row_matches(&self, rel: &str, frame: &PackedFrame, tree_files: &[String]) -> bool {
+        if frame.source == rel {
+            return true;
+        }
+        let Some((file_base, file_number)) =
+            split_number(rel.rsplit_once('.').map_or(rel, |(stem, _)| stem))
+        else {
+            return false;
+        };
+        let Some((frame_base, _)) = split_number(&frame.name) else {
+            return false;
+        };
+        let Some(animation) = &frame.animation else {
+            return false;
+        };
+        if frame_base != file_base {
+            return false;
+        }
+        // The place of the file among its numbered siblings (sorted) is the place of
+        // its frame inside the animation, however the files number themselves.
+        let mut numbers: Vec<u32> = tree_files
+            .iter()
+            .filter_map(|file| {
+                let stem = file
+                    .rsplit_once('.')
+                    .map_or(file.as_str(), |(stem, _)| stem);
+                split_number(stem).and_then(|(base, n)| (base == file_base).then_some(n))
+            })
+            .collect();
+        numbers.sort_unstable();
+        numbers.iter().position(|&n| n == file_number) == Some(animation.index)
     }
 }
 
