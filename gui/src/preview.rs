@@ -41,10 +41,9 @@ pub struct AtlasView {
     drag: Option<[f32; 2]>,
     /// Where a press began; a release there without a pan is a click on a frame.
     pressed: Option<[f32; 2]>,
-    /// Whether a click without a pan landed since the last look of the app.
-    pub clicked: bool,
-    /// The frame that click landed on, when it was on one.
-    pub clicked_frame: Option<usize>,
+    /// A click that the app has not looked at yet: `Some(frame)` when it landed on
+    /// one, `Some(None)` on the empty page, `None` while there is nothing pending.
+    pub pending_click: Option<Option<usize>>,
     /// Size of the view at the last paint.
     size: [f32; 2],
     textures: Vec<Rid>,
@@ -70,8 +69,7 @@ impl Default for AtlasView {
             hover: None,
             drag: None,
             pressed: None,
-            clicked: false,
-            clicked_frame: None,
+            pending_click: None,
             size: [0.0, 0.0],
             textures: Vec::new(),
             source_peek: None,
@@ -139,6 +137,7 @@ impl AtlasView {
         if let Some(peek) = self.source_peek.take() {
             unsafe { raven::Rtexture_destroy(peek.texture) };
         }
+        self.pending_click = None;
         self.hover = None;
     }
 
@@ -201,15 +200,17 @@ impl AtlasView {
             } else {
                 self.drag = Some(at);
                 self.pressed = Some(at);
-                self.clicked = false;
-                self.clicked_frame = None;
+                self.pending_click = None;
             }
             return true;
         }
         if event.type_ == raven::R_EVENT_MOUSE_UP {
             self.drag = None;
-            self.clicked_frame = self.pressed.take().and_then(|_| self.frame_at(at, packed));
-            self.clicked = true;
+            // A release where the press never turned into a pan is a click; the end
+            // of a pan is not, and it leaves everything alone.
+            if self.pressed.take().is_some() {
+                self.pending_click = Some(self.frame_at(at, packed));
+            }
             return true;
         }
         if event.type_ == raven::R_EVENT_MOUSE_WHEEL {

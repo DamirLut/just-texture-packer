@@ -235,6 +235,11 @@ pub fn tree_item_expanded(item: Rid) -> bool {
     unsafe { raven::Rtree_item_is_expanded(item) != 0 }
 }
 
+/// Opens or folds the folder of a tree item.
+pub fn tree_item_set_expanded(item: Rid, expanded: bool) {
+    unsafe { raven::Rtree_item_set_expanded(item, expanded as c_int) };
+}
+
 pub fn tree_multi_select(tree: Rid) {
     unsafe { raven::Rtree_view_set_multi_select(tree, 1) };
 }

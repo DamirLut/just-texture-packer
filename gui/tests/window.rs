@@ -168,7 +168,8 @@ fn main() {
     hover(&session, [4.0, 4.0]);
     assert_eq!(hovered(), None);
 
-    // A click on a sprite points the tree at its file, without folding anything open.
+    // A click on a sprite points the tree at its file: the folders above it unfold so
+    // the file itself is the highlighted row.
     let source = packed(|packed| packed.frames[trimmed].source.clone()).expect("a pack");
     let crop_item = inspect(|state| {
         state
@@ -180,7 +181,9 @@ fn main() {
     })
     .flatten()
     .expect("the crop row");
-    let expanded_before = unsafe { raven::Rtree_item_is_expanded(crop_item) };
+    // The folder is folded first, so the click has something to unfold.
+    unsafe { raven::Rtree_item_set_expanded(crop_item, 0) };
+    session.frame();
     hover(&session, point_of(trimmed));
     for press in [1, 0] {
         unsafe { raven::Rwindow_inject_mouse_button(session.window(), raven::R_MOUSE_LEFT, press) };
@@ -192,10 +195,24 @@ fn main() {
         Some(source.as_str()),
         "the tree did not point at the file of the sprite"
     );
-    assert_eq!(
+    assert!(
         unsafe { raven::Rtree_item_is_expanded(crop_item) } != 0,
-        expanded_before != 0,
-        "the click folded a folder"
+        "the click did not unfold the folder of the file"
+    );
+
+    // A pan is not a click: dragging the page leaves the selection alone.
+    let selected_before_pan = selected.clone();
+    unsafe { raven::Rwindow_inject_mouse_button(session.window(), raven::R_MOUSE_LEFT, 1) };
+    for x in [420.0, 460.0, 500.0] {
+        unsafe { raven::Rwindow_inject_mouse_move(session.window(), x, 360.0) };
+        session.frame();
+    }
+    unsafe { raven::Rwindow_inject_mouse_button(session.window(), raven::R_MOUSE_LEFT, 0) };
+    session.frame();
+    assert_eq!(
+        opened(|workspace| workspace.selected.clone()),
+        selected_before_pan,
+        "a pan cleared the selection"
     );
 
     // The wheel zooms around the pointer; a double click fits the page again.

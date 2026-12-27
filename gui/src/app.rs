@@ -301,35 +301,36 @@ fn wire(ui: &'static Ui) {
                 }
                 changed
             };
-            let clicked_frame = state.model.view.clicked_frame.take();
-            state.model.view.clicked = false;
-            let source = clicked_frame.and_then(|frame| {
-                state
-                    .model
-                    .workspace
-                    .as_ref()
-                    .and_then(|workspace| workspace.packed.as_ref())
-                    .and_then(|packed| packed.frames.get(frame))
-                    .map(|frame| frame.source.clone())
-            });
-            match source {
-                // The tree points at the row of the sprite, nothing folds open.
-                Some(source) => {
-                    if let Some(rel) = state.tree.point_at(state.ui.tree, &source)
-                        && let Some(workspace) = &mut state.model.workspace
-                    {
-                        workspace.selected = vec![rel];
+            // One look per click: the event that follows a click is not one, and it
+            // must not clear what the click did.
+            if let Some(click) = state.model.view.pending_click.take() {
+                let source = click.and_then(|frame| {
+                    state
+                        .model
+                        .workspace
+                        .as_ref()
+                        .and_then(|workspace| workspace.packed.as_ref())
+                        .and_then(|packed| packed.frames.get(frame))
+                        .map(|frame| frame.source.clone())
+                });
+                match source {
+                    // The tree points at the row of the sprite, nothing folds open.
+                    Some(source) => {
+                        if let Some(rel) = state.tree.point_at(state.ui.tree, &source)
+                            && let Some(workspace) = &mut state.model.workspace
+                        {
+                            workspace.selected = vec![rel];
+                        }
+                        ffi::invalidate(state.ui.preview);
                     }
-                    ffi::invalidate(state.ui.preview);
-                }
-                // A click landed since the last look, not on a sprite: on the empty
-                // page it lets the selection go.
-                None => {
-                    state.tree.clear_point(state.ui.tree);
-                    if let Some(workspace) = &mut state.model.workspace {
-                        workspace.selected = Vec::new();
+                    // A click on the empty page lets the selection go.
+                    None => {
+                        state.tree.clear_point(state.ui.tree);
+                        if let Some(workspace) = &mut state.model.workspace {
+                            workspace.selected = Vec::new();
+                        }
+                        ffi::invalidate(state.ui.preview);
                     }
-                    ffi::invalidate(state.ui.preview);
                 }
             }
             if used {
