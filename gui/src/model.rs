@@ -251,24 +251,24 @@ impl Workspace {
         let mut frames: Vec<usize> = Vec::new();
         for rel in &self.selected {
             // A path no frame answers to is a folder: everything whose file lies
-            // under it goes, and the empty path of the root row takes the lot.
+            // under it goes, and the empty path of the root row takes the lot. A file
+            // gives its own sprite or its own frame of an animation.
             let folder = rel.is_empty()
                 || !packed
                     .frames
                     .iter()
                     .any(|frame| self.row_matches(rel, frame, tree_files));
-            let prefix = if folder {
-                if rel.is_empty() {
-                    String::new()
-                } else {
-                    format!("{rel}/")
-                }
+            let prefix = if rel.is_empty() {
+                String::new()
             } else {
-                continue;
+                format!("{rel}/")
             };
             for (index, frame) in packed.frames.iter().enumerate() {
-                let taken = folder && frame.source.starts_with(&prefix)
-                    || (!folder && self.row_matches(rel, frame, tree_files));
+                let taken = if folder {
+                    frame.source.starts_with(&prefix)
+                } else {
+                    self.row_matches(rel, frame, tree_files)
+                };
                 if taken && !frames.contains(&index) {
                     frames.push(index);
                 }

@@ -359,10 +359,8 @@ fn main() {
     .expect("the root row");
     click_item(&session, tree_view, item);
     let total = packed(|packed| packed.frames.len()).expect("a pack");
-    assert_eq!(
-        opened(|workspace| workspace.frames_of_selected(&frame_files).len()),
-        total
-    );
+    let root_frames = opened(|workspace| workspace.frames_of_selected(&frame_files));
+    assert_eq!(root_frames.len(), total);
 
     // A folder dropped on the window is copied into the open folder, file by file.
     assert_eq!(drop(&session, &[&fixture.shared], [600.0, 400.0]), 1);
