@@ -225,6 +225,7 @@ fn main() {
     let center_before = inspect(|state| state.frame_center(anchored)).flatten();
     // Away from where the click landed, so the press starts a drag, not a double click.
     hover(&session, point_of(plain));
+    let press_x = point_of(plain)[0];
     unsafe { raven::Rwindow_inject_mouse_button(session.window(), raven::R_MOUSE_LEFT, 1) };
     for x in [420.0, 460.0, 500.0] {
         unsafe { raven::Rwindow_inject_mouse_move(session.window(), x, 360.0) };
@@ -239,6 +240,41 @@ fn main() {
     );
     let center_after = inspect(|state| state.frame_center(anchored)).flatten();
     assert_ne!(center_before, center_after, "a pan did not move the page");
+    // The page follows the finger one to one: the drag went to 500 from the press.
+    if let (Some(before), Some(after)) = (center_before, center_after) {
+        let travel = 500.0 - press_x;
+        assert!(
+            ((after[0] - before[0]) - travel).abs() < 1.0,
+            "a pan moved {} for a drag of {travel}",
+            after[0] - before[0]
+        );
+    }
+    // The end of a pan keeps the page where it was dragged.
+    for _ in 0..20 {
+        session.frame();
+    }
+    assert_eq!(
+        inspect(|state| state.frame_center(anchored)).flatten(),
+        center_after,
+        "the page snapped back after the pan"
+    );
+
+    // A drag that starts near the last click is a pan, not a double click: the page
+    // must not jump back to the fitted view.
+    let zoom_before = zoom();
+    hover(&session, point_of(plain));
+    unsafe { raven::Rwindow_inject_mouse_button(session.window(), raven::R_MOUSE_LEFT, 1) };
+    for x in [470.0, 440.0, 410.0] {
+        unsafe { raven::Rwindow_inject_mouse_move(session.window(), x, 360.0) };
+        session.frame();
+    }
+    unsafe { raven::Rwindow_inject_mouse_button(session.window(), raven::R_MOUSE_LEFT, 0) };
+    session.frame();
+    assert_eq!(
+        zoom(),
+        zoom_before,
+        "a drag near the last click threw the view back"
+    );
 
     // The wheel zooms around the pointer; a double click fits the page again.
     let fitted = zoom();

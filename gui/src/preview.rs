@@ -43,6 +43,8 @@ pub struct AtlasView {
     panning: bool,
     /// Where a press began; a release there without a pan is a click on a frame.
     pressed: Option<[f32; 2]>,
+    /// The press is the second of a double click; a release without a pan fits the page.
+    double: bool,
     /// A click that the app has not looked at yet: `Some(frame)` when it landed on
     /// one, `Some(None)` on the empty page, `None` while there is nothing pending.
     pub pending_click: Option<Option<usize>>,
@@ -72,6 +74,7 @@ impl Default for AtlasView {
             drag: None,
             panning: false,
             pressed: None,
+            double: false,
             pending_click: None,
             size: [0.0, 0.0],
             textures: Vec::new(),
@@ -110,9 +113,10 @@ impl AtlasView {
         [self.size[0] / 2.0, self.size[1] / 2.0]
     }
 
-    /// A new pack: a texture per page, the view back on the first page.
+    /// A new pack: a texture per page, the view back on the first page. The zoom and
+    /// the pan stay: a repack of the same folder is the same page, wherever it was.
     pub fn show(&mut self, packed: &Packed) {
-        self.forget();
+        self.release();
         self.textures = packed
             .pages
             .iter()
@@ -130,10 +134,17 @@ impl AtlasView {
             })
             .collect();
         self.page = 0;
-        self.zoom = Zoom::Fit;
     }
 
+    /// The view of the folder that closed is forgotten; another one starts fitted.
     pub fn forget(&mut self) {
+        self.release();
+        self.zoom = Zoom::Fit;
+        self.pan = [0.0, 0.0];
+        self.page = 0;
+    }
+
+    fn release(&mut self) {
         for texture in self.textures.drain(..) {
             unsafe { raven::Rtexture_destroy(texture) };
         }
@@ -142,6 +153,10 @@ impl AtlasView {
         }
         self.pending_click = None;
         self.hover = None;
+        self.drag = None;
+        self.panning = false;
+        self.pressed = None;
+        self.double = false;
     }
 
     /// Whether the source image of this path is already on hand.
@@ -190,10 +205,12 @@ impl AtlasView {
                 if self.panning
                     && let Some(page) = current_page(packed, self.page)
                 {
+                    // From where the page is shown now, by the distance of THIS move.
                     let (zoom, origin) = self.placement(page_size(page));
                     self.zoom = Zoom::Level(zoom);
                     self.pan = [origin[0] + at[0] - last[0], origin[1] + at[1] - last[1]];
                 }
+                self.drag = Some(at);
             }
             let hover = self.frame_at(at, packed);
             let changed = hover != self.hover;
@@ -201,14 +218,14 @@ impl AtlasView {
             return changed || self.drag.is_some();
         }
         if event.type_ == raven::R_EVENT_MOUSE_DOWN {
-            if event.clicks == 2 {
-                self.fit();
-            } else {
-                self.drag = Some(at);
-                self.panning = false;
-                self.pressed = Some(at);
-                self.pending_click = None;
-            }
+            // A second press where the last one began is a double click; it fits the
+            // page — but only when it stays a click: a pan that starts near the last
+            // click is a pan, and the fit waits for a release that never pans.
+            self.double = event.clicks >= 2;
+            self.drag = Some(at);
+            self.panning = false;
+            self.pressed = Some(at);
+            self.pending_click = None;
             return true;
         }
         if event.type_ == raven::R_EVENT_MOUSE_UP {
@@ -217,8 +234,13 @@ impl AtlasView {
             // A release where the press never turned into a pan is a click; the end
             // of a pan is not, and it leaves everything alone.
             if self.pressed.take().is_some() {
-                self.pending_click = Some(self.frame_at(at, packed));
+                if self.double {
+                    self.fit();
+                } else {
+                    self.pending_click = Some(self.frame_at(at, packed));
+                }
             }
+            self.double = false;
             return true;
         }
         if event.type_ == raven::R_EVENT_MOUSE_WHEEL {
@@ -389,12 +411,13 @@ impl AtlasView {
                 painter.rect(on_view, 0.0, colors.accent.with_alpha(0.18));
                 painter.outline(on_view, 0.0, 2.0, colors.accent);
                 if frame.trimmed && !frame.rotated {
-                    // What the trimming took away, around the frame.
+                    // What the trimming took away, around the frame. The offsets may
+                    // pass the page position: the difference can be negative.
                     let PageRect { x, y, .. } = frame.region;
                     painter.dashed_outline(
                         [
-                            origin[0] + (x - frame.source_offset.0) as f32 * zoom,
-                            origin[1] + (y - frame.source_offset.1) as f32 * zoom,
+                            origin[0] + (x as f32 - frame.source_offset.0 as f32) * zoom,
+                            origin[1] + (y as f32 - frame.source_offset.1 as f32) * zoom,
                             frame.source_size.w as f32 * zoom,
                             frame.source_size.h as f32 * zoom,
                         ],
