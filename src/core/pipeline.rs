@@ -128,6 +128,8 @@ pub struct PackedFrame {
     pub source_offset: (u32, u32),
     /// The source: the file of a sprite, the path its frames share for a sequence.
     pub source: String,
+    /// The file the frame was decoded from; a sequence names each of its files here.
+    pub file: String,
     pub animation: Option<AnimationFrame>,
 }
 
@@ -470,6 +472,7 @@ pub fn pack(
             },
             source_offset: (frame.trimmed.offset_x, frame.trimmed.offset_y),
             source: frame.source.clone(),
+            file: frame.trimmed.file.clone(),
             animation: frame.animation.as_ref().map(|name| AnimationFrame {
                 animation: name.clone(),
                 index: frame.index,

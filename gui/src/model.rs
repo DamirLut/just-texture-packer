@@ -12,7 +12,7 @@ use just_texture_packer::config::validate::validate_config;
 use just_texture_packer::core::errors::JtpError;
 use just_texture_packer::core::logger::SilentLogger;
 use just_texture_packer::core::pipeline::{
-    PackReport, Packed, PackedFrame, PipelineOptions, RunFlags, pack, run_pipeline,
+    PackReport, Packed, PipelineOptions, RunFlags, pack, run_pipeline,
 };
 use just_texture_packer::image::decoder::decode_source;
 use just_texture_packer::utils::fs::write_file_atomic;
@@ -66,6 +66,15 @@ impl Model {
     }
 }
 
+/// A row of the tree the user picked. `frame` pins the one frame a click in the
+/// preview landed on; without it the row stands for every frame its file put on the
+/// atlas — its sprite, every frame of its gif, or every frame inside its folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Selected {
+    pub rel: String,
+    pub frame: Option<usize>,
+}
+
 /// The folder the GUI works on.
 pub struct Workspace {
     pub root: PathBuf,
@@ -86,7 +95,7 @@ pub struct Workspace {
     pub packed: Option<Packed>,
     pub pack_error: Option<JtpError>,
     /// Paths selected in the tree, as they are inside the folder; empty when none.
-    pub selected: Vec<String>,
+    pub selected: Vec<Selected>,
 }
 
 impl Workspace {
@@ -239,110 +248,43 @@ impl Workspace {
         Ok(())
     }
 
-    /// The frames the selected rows put on the atlas. Every row gives its own sprite
-    /// or its own frame of an animation — one numbered file is one frame; a folder
-    /// gives every frame inside it, the root row (the empty path) every frame at all.
-    /// `tree_files` are the paths the tree lists, which number a numbered file among
-    /// its siblings.
-    pub fn frames_of_selected(&self, tree_files: &[String]) -> Vec<usize> {
+    /// The frames the selected rows put on the atlas. A row owns every frame whose
+    /// file is the row's own file or lies under it — its sprite, every frame of its
+    /// gif, or every frame inside its folder; the root row (the empty path) owns the
+    /// lot. A row with a pinned frame owns that one frame alone.
+    pub fn frames_of_selected(&self) -> Vec<usize> {
         let Some(packed) = &self.packed else {
             return Vec::new();
         };
         let mut frames: Vec<usize> = Vec::new();
-        for rel in &self.selected {
-            // A path no frame answers to is a folder: everything whose file lies
-            // under it goes, and the empty path of the root row takes the lot. A file
-            // gives its own sprite or its own frame of an animation.
-            let folder = rel.is_empty()
-                || !packed
-                    .frames
-                    .iter()
-                    .any(|frame| self.row_matches(rel, frame, tree_files));
-            let prefix = if rel.is_empty() {
-                String::new()
-            } else {
-                format!("{rel}/")
-            };
-            for (index, frame) in packed.frames.iter().enumerate() {
-                let taken = if folder {
-                    frame.source.starts_with(&prefix)
-                } else {
-                    self.row_matches(rel, frame, tree_files)
-                };
-                if taken && !frames.contains(&index) {
-                    frames.push(index);
+        for selected in &self.selected {
+            match selected.frame {
+                Some(index) => {
+                    if packed
+                        .frames
+                        .get(index)
+                        .is_some_and(|frame| frame.file == selected.rel)
+                        && !frames.contains(&index)
+                    {
+                        frames.push(index);
+                    }
+                }
+                None => {
+                    let prefix = format!("{}/", selected.rel);
+                    for (index, frame) in packed.frames.iter().enumerate() {
+                        let taken = selected.rel.is_empty()
+                            || frame.file == selected.rel
+                            || frame.file.starts_with(&prefix);
+                        if taken && !frames.contains(&index) {
+                            frames.push(index);
+                        }
+                    }
                 }
             }
         }
         frames.sort_unstable();
         frames
     }
-
-    /// The frames one row puts on the atlas.
-    pub fn frames_of(&self, rel: &str, tree_files: &[String]) -> Vec<usize> {
-        let Some(packed) = &self.packed else {
-            return Vec::new();
-        };
-        packed
-            .frames
-            .iter()
-            .enumerate()
-            .filter(|(_, frame)| self.row_matches(rel, frame, tree_files))
-            .map(|(index, _)| index)
-            .collect()
-    }
-
-    /// Whether one row puts one frame on the atlas: its own sprite, its own frame of
-    /// an animation (a numbered file and the frame it numbers), or a file inside it
-    /// (a folder, the root row takes the lot).
-    fn row_matches(&self, rel: &str, frame: &PackedFrame, tree_files: &[String]) -> bool {
-        if frame.source == rel {
-            return true;
-        }
-        let Some((file_base, file_number)) =
-            split_number(rel.rsplit_once('.').map_or(rel, |(stem, _)| stem))
-        else {
-            return false;
-        };
-        let Some((frame_base, _)) = split_number(&frame.name) else {
-            return false;
-        };
-        let Some(animation) = &frame.animation else {
-            return false;
-        };
-        if frame_base != file_base {
-            return false;
-        }
-        // The place of the file among its numbered siblings (sorted) is the place of
-        // its frame inside the animation, however the files number themselves.
-        let mut numbers: Vec<u32> = tree_files
-            .iter()
-            .filter_map(|file| {
-                let stem = file
-                    .rsplit_once('.')
-                    .map_or(file.as_str(), |(stem, _)| stem);
-                split_number(stem).and_then(|(base, n)| (base == file_base).then_some(n))
-            })
-            .collect();
-        numbers.sort_unstable();
-        numbers.iter().position(|&n| n == file_number) == Some(animation.index)
-    }
-}
-
-/// Splits a path stem into everything before its trailing number and that number:
-/// `sprites/item_001` → `("sprites/item_", 1)`; `None` when there is no number.
-fn split_number(stem: &str) -> Option<(&str, u32)> {
-    let digits_at = stem
-        .char_indices()
-        .rev()
-        .find(|(_, ch)| !ch.is_ascii_digit())
-        .map(|(index, _)| index + 1)
-        .unwrap_or(0);
-    let (base, digits) = stem.split_at(digits_at);
-    if digits.is_empty() {
-        return None;
-    }
-    digits.parse::<u32>().ok().map(|number| (base, number))
 }
 
 fn read_config(path: &Path) -> (Map<String, Value>, Option<String>) {

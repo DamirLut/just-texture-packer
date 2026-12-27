@@ -39,6 +39,8 @@ pub struct AtlasView {
     /// The frame under the pointer, an index into `Packed::frames`.
     pub hover: Option<usize>,
     drag: Option<[f32; 2]>,
+    /// The press turned into a pan; it stays one until the button comes up.
+    panning: bool,
     /// Where a press began; a release there without a pan is a click on a frame.
     pressed: Option<[f32; 2]>,
     /// A click that the app has not looked at yet: `Some(frame)` when it landed on
@@ -68,6 +70,7 @@ impl Default for AtlasView {
             show_frames: true,
             hover: None,
             drag: None,
+            panning: false,
             pressed: None,
             pending_click: None,
             size: [0.0, 0.0],
@@ -171,22 +174,25 @@ impl AtlasView {
     pub fn event(&mut self, event: &REvent, packed: Option<&Packed>) -> bool {
         let at = [event.local_x, event.local_y];
         if event.type_ == raven::R_EVENT_MOUSE_MOVE {
-            if let Some(last) = self.drag
-                && let Some(page) = current_page(packed, self.page)
-            {
-                // A press that has not left its small neighborhood is still a click:
-                // the page starts to pan only when the pointer travels.
-                let travel = self.pressed.is_some_and(|origin| {
+            if let Some(last) = self.drag {
+                // A press that has not left its small neighborhood is still a click;
+                // once the pointer travels, the pan goes on until the button comes up.
+                if !self.panning
+                    && let Some(origin) = self.pressed
+                {
                     let dx = at[0] - origin[0];
                     let dy = at[1] - origin[1];
-                    dx * dx + dy * dy >= 9.0
-                });
-                if travel {
+                    if dx * dx + dy * dy >= 9.0 {
+                        self.panning = true;
+                        self.pressed = None;
+                    }
+                }
+                if self.panning
+                    && let Some(page) = current_page(packed, self.page)
+                {
                     let (zoom, origin) = self.placement(page_size(page));
                     self.zoom = Zoom::Level(zoom);
                     self.pan = [origin[0] + at[0] - last[0], origin[1] + at[1] - last[1]];
-                    // The press turned into a pan: it is no longer a click on a frame.
-                    self.pressed = None;
                 }
             }
             let hover = self.frame_at(at, packed);
@@ -199,6 +205,7 @@ impl AtlasView {
                 self.fit();
             } else {
                 self.drag = Some(at);
+                self.panning = false;
                 self.pressed = Some(at);
                 self.pending_click = None;
             }
@@ -206,6 +213,7 @@ impl AtlasView {
         }
         if event.type_ == raven::R_EVENT_MOUSE_UP {
             self.drag = None;
+            self.panning = false;
             // A release where the press never turned into a pan is a click; the end
             // of a pan is not, and it leaves everything alone.
             if self.pressed.take().is_some() {

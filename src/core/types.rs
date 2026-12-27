@@ -20,6 +20,8 @@ pub struct RawFrame {
     pub data: Vec<u8>,
     /// Frame duration in ms, `0` for still images.
     pub duration: f64,
+    /// The file the frame was decoded from, relative to the input root.
+    pub file: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,6 +51,8 @@ pub struct TrimmedFrame {
     pub source_width: u32,
     pub source_height: u32,
     pub trimmed: bool,
+    /// The file the frame was decoded from, relative to the input root.
+    pub file: String,
 }
 
 /// A frame ready for packing, with its final manifest name.

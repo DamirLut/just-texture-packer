@@ -77,6 +77,7 @@ pub fn decode_source(abs_path: &Path, rel: &str) -> Result<RawSource, JtpError> 
                 height: image.height(),
                 data: image.into_raw(),
                 duration,
+                file: rel.to_string(),
             })
             .collect(),
     })

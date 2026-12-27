@@ -117,15 +117,6 @@ impl Tree {
             .collect()
     }
 
-    /// The paths of every file row, for the frame lookups of the model.
-    pub fn files(&self) -> Vec<String> {
-        self.entries
-            .iter()
-            .filter(|entry| !entry.is_dir)
-            .map(|entry| entry.rel.clone())
-            .collect()
-    }
-
     /// The folder a drop lands in: the row under the pointer, or the open folder itself.
     pub fn folder_at(&self, tree: Rid, at: [f32; 2]) -> String {
         let [x, y, width, height] = ffi::widget_rect(tree);

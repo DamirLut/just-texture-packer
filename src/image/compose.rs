@@ -142,6 +142,7 @@ mod tests {
                 source_width: width,
                 source_height: height,
                 trimmed: false,
+                file: String::new(),
             },
             name: "r".to_string(),
             index: 0,

@@ -21,7 +21,7 @@ use just_texture_packer::utils::paths::{is_inside, resolve};
 use crate::ffi::{self, Color};
 use crate::form::Form;
 use crate::layout;
-use crate::model::{Job, Model, PREVIEW_DELAY, StatusKind, Task, TaskResult, Workspace};
+use crate::model::{Job, Model, PREVIEW_DELAY, Selected, StatusKind, Task, TaskResult, Workspace};
 use crate::preview::AtlasView;
 use crate::tree::Tree;
 
@@ -304,22 +304,25 @@ fn wire(ui: &'static Ui) {
             // One look per click: the event that follows a click is not one, and it
             // must not clear what the click did.
             if let Some(click) = state.model.view.pending_click.take() {
-                let source = click.and_then(|frame| {
+                let target = click.and_then(|frame| {
                     state
                         .model
                         .workspace
                         .as_ref()
                         .and_then(|workspace| workspace.packed.as_ref())
                         .and_then(|packed| packed.frames.get(frame))
-                        .map(|frame| frame.source.clone())
+                        .map(|packed_frame| (packed_frame.file.clone(), frame))
                 });
-                match source {
-                    // The tree points at the row of the sprite, nothing folds open.
-                    Some(source) => {
-                        if let Some(rel) = state.tree.point_at(state.ui.tree, &source)
+                match target {
+                    // The tree points at the row of the frame's file, nothing folds open.
+                    Some((file, frame)) => {
+                        if let Some(rel) = state.tree.point_at(state.ui.tree, &file)
                             && let Some(workspace) = &mut state.model.workspace
                         {
-                            workspace.selected = vec![rel];
+                            workspace.selected = vec![Selected {
+                                rel,
+                                frame: Some(frame),
+                            }];
                         }
                         ffi::invalidate(state.ui.preview);
                     }
@@ -347,8 +350,7 @@ fn wire(ui: &'static Ui) {
                 job,
                 ..
             } = &mut state.model;
-            let tree_files = state.tree.files();
-            let (packed, selected, note) = preview_parts(workspace.as_ref(), job, &tree_files);
+            let (packed, selected, note) = preview_parts(workspace.as_ref(), job);
             // The zoom of a page that fits is known only once the view has its size.
             let zoom = view.zoom_percent(packed);
             view.paint(painter, width, height, packed, &selected, &note);
@@ -357,7 +359,12 @@ fn wire(ui: &'static Ui) {
     });
     ffi::on_tree_selection(ui.tree, |_item| {
         handle(|state| {
-            let selected = state.tree.selected_rels(state.ui.tree);
+            let selected = state
+                .tree
+                .selected_rels(state.ui.tree)
+                .into_iter()
+                .map(|rel| Selected { rel, frame: None })
+                .collect();
             if let Some(workspace) = &mut state.model.workspace {
                 workspace.selected = selected;
             }
@@ -367,8 +374,8 @@ fn wire(ui: &'static Ui) {
     ffi::on_tree_context(ui.tree, |item, at| {
         handle(|state| {
             let selected = state.tree.selected(item);
-            if let (Some(workspace), Some(selected)) = (&mut state.model.workspace, selected) {
-                workspace.selected = vec![selected];
+            if let (Some(workspace), Some(rel)) = (&mut state.model.workspace, selected) {
+                workspace.selected = vec![Selected { rel, frame: None }];
             }
             ffi::menu_open(state.ui.tree_menu, state.ui.window, at);
         })
@@ -530,7 +537,13 @@ fn tree_menu() -> Rid {
 }
 
 fn selected_rel(state: &State) -> Option<String> {
-    state.model.workspace.as_ref()?.selected.first().cloned()
+    state
+        .model
+        .workspace
+        .as_ref()?
+        .selected
+        .first()
+        .map(|selected| selected.rel.clone())
 }
 
 fn selected_path(state: &State) -> Option<PathBuf> {
@@ -684,7 +697,7 @@ fn tree_duplicate(state: &mut State) {
         Ok(rel) => {
             state.tree = Tree::default();
             if let Some(workspace) = &mut state.model.workspace {
-                workspace.selected = vec![rel];
+                workspace.selected = vec![Selected { rel, frame: None }];
             }
             state
                 .model
@@ -703,7 +716,7 @@ fn tree_duplicate(state: &mut State) {
 fn begin_rename() {
     let target = with(|state| {
         let workspace = state.model.workspace.as_ref()?;
-        let rel = workspace.selected.first().cloned()?;
+        let rel = selected_rel(state)?;
         if rel.is_empty() {
             return None;
         }
@@ -747,9 +760,12 @@ fn apply_rename(state: &mut State, root: PathBuf, rel: String, new_name: String)
         Ok(()) => {
             state.tree = Tree::default();
             if let Some(workspace) = &mut state.model.workspace {
-                workspace.selected = vec![match &parent {
-                    Some(parent) => format!("{parent}/{new_name}"),
-                    None => new_name.clone(),
+                workspace.selected = vec![Selected {
+                    rel: match &parent {
+                        Some(parent) => format!("{parent}/{new_name}"),
+                        None => new_name.clone(),
+                    },
+                    frame: None,
                 }];
             }
             state
@@ -768,7 +784,7 @@ fn apply_rename(state: &mut State, root: PathBuf, rel: String, new_name: String)
 fn begin_delete() {
     let target = with(|state| {
         let workspace = state.model.workspace.as_ref()?;
-        let rel = workspace.selected.first().cloned()?;
+        let rel = selected_rel(state)?;
         if rel.is_empty() {
             return None;
         }
@@ -877,10 +893,13 @@ fn apply_new_folder(state: &mut State, root: PathBuf, base: String, name: String
         Ok(()) => {
             state.tree = Tree::default();
             if let Some(workspace) = &mut state.model.workspace {
-                workspace.selected = vec![if base.is_empty() {
-                    name.clone()
-                } else {
-                    format!("{base}/{name}")
+                workspace.selected = vec![Selected {
+                    rel: if base.is_empty() {
+                        name.clone()
+                    } else {
+                        format!("{base}/{name}")
+                    },
+                    frame: None,
                 }];
             }
             state
@@ -1506,12 +1525,11 @@ fn preview_of(workspace: Option<&Workspace>) -> Option<&Packed> {
     workspace.and_then(|workspace| workspace.packed.as_ref())
 }
 
-/// What the view shows besides the page: the frames of the file selected in the tree,
-/// and the words for when there is no page.
+/// What the view shows besides the page: the frames of the selected rows, and the
+/// words for when there is no page.
 fn preview_parts<'a>(
     workspace: Option<&'a Workspace>,
     job: &Job,
-    tree_files: &[String],
 ) -> (Option<&'a Packed>, Vec<usize>, Vec<String>) {
     let Some(workspace) = workspace else {
         return (
@@ -1521,7 +1539,7 @@ fn preview_parts<'a>(
         );
     };
     let packed = workspace.packed.as_ref();
-    let selected = workspace.frames_of_selected(tree_files);
+    let selected = workspace.frames_of_selected();
     let note = match (packed, &workspace.pack_error, &job.running) {
         (Some(_), _, _) => Vec::new(),
         (None, Some(error), _) => [&error.message, error.hint.as_deref().unwrap_or("")]

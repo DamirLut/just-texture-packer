@@ -249,6 +249,7 @@ mod tests {
                     height: 1,
                     data: vec![index as u8, 0, 0, 255],
                     duration: if index == 0 { 0.0 } else { 40.0 },
+                    file: String::new(),
                 })
                 .collect(),
         }

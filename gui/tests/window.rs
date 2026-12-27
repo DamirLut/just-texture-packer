@@ -14,7 +14,7 @@ use serde_json::json;
 
 use just_texture_packer::config::load::CONFIG_CANDIDATES;
 use just_texture_packer_gui::app;
-use just_texture_packer_gui::model::{StatusKind, Workspace};
+use just_texture_packer_gui::model::{Selected, StatusKind, Workspace};
 use just_texture_packer_gui::{App, Options, Session, inspect, isolate_state, start};
 
 /// Where Raven keeps the window state of this run, away from the one of the user.
@@ -47,6 +47,7 @@ fn fixture() -> Fixture {
         fixture.game.join("ui"),
         fixture.game.join("hero"),
         fixture.game.join("crop"),
+        fixture.game.join("anim"),
         fixture.shared.clone(),
         fixture.readme.parent().expect("a folder").to_path_buf(),
     ] {
@@ -63,6 +64,12 @@ fn fixture() -> Fixture {
         &["block_00.png", "block_01.png"],
         &fixture.game.join("ui"),
     );
+    // A gif: one file, many frames, all of them its own animation.
+    std::fs::copy(
+        cases.join("pack-anim-options/input/assets/idle.gif"),
+        fixture.game.join("anim/steps.gif"),
+    )
+    .expect("a gif of the fixture");
     let hero = cases.join("pack-rotation/input/assets");
     let sprites = [
         "wide.png",
@@ -116,15 +123,26 @@ fn main() {
     picture(&session, "01-opened");
     let root = opened(|workspace| std::fs::canonicalize(&workspace.root).expect("the folder"));
     assert_eq!(root, fixture.game.canonicalize().expect("the folder"));
-    assert_eq!(files(), 9);
-    assert_eq!(
-        packed(|packed| (packed.pages.len(), packed.frames.len())),
-        Some((1, 9))
-    );
+    assert_eq!(files(), 10);
+    // The frames of the gif: one file, every one of them its own.
+    let gif_frames: Vec<usize> = packed(|packed| {
+        packed
+            .frames
+            .iter()
+            .enumerate()
+            .filter(|(_, frame)| frame.file == "anim/steps.gif")
+            .map(|(index, _)| index)
+            .collect()
+    })
+    .expect("a pack");
+    let gif = gif_frames.len();
+    assert!(gif > 1, "the gif has {gif} frame(s)");
+    assert_eq!(packed(|packed| packed.frames.len()), Some(9 + gif));
     assert!(
-        status()
-            .1
-            .starts_with("7 sprite(s) · 1 animation(s) · 9 frame(s) · 1 page(s) · "),
+        status().1.starts_with(&format!(
+            "7 sprite(s) · 2 animation(s) · {} frame(s) · ",
+            9 + gif
+        )),
         "{:?}",
         status()
     );
@@ -189,9 +207,8 @@ fn main() {
         unsafe { raven::Rwindow_inject_mouse_button(session.window(), raven::R_MOUSE_LEFT, press) };
     }
     session.frame();
-    let selected = opened(|workspace| workspace.selected.clone());
     assert_eq!(
-        selected.first().map(String::as_str),
+        selected_rels().first().map(String::as_str),
         Some(source.as_str()),
         "the tree did not point at the file of the sprite"
     );
@@ -200,8 +217,14 @@ fn main() {
         "the click did not unfold the folder of the file"
     );
 
-    // A pan is not a click: dragging the page leaves the selection alone.
-    let selected_before_pan = selected.clone();
+    // A pan is not a click: dragging the page moves it and leaves the selection alone.
+    let selected_before_pan = selected_rels();
+    let anchored = packed(|packed| packed.frames.iter().position(|frame| !frame.trimmed))
+        .expect("a pack")
+        .expect("a sprite");
+    let center_before = inspect(|state| state.frame_center(anchored)).flatten();
+    // Away from where the click landed, so the press starts a drag, not a double click.
+    hover(&session, point_of(plain));
     unsafe { raven::Rwindow_inject_mouse_button(session.window(), raven::R_MOUSE_LEFT, 1) };
     for x in [420.0, 460.0, 500.0] {
         unsafe { raven::Rwindow_inject_mouse_move(session.window(), x, 360.0) };
@@ -210,10 +233,12 @@ fn main() {
     unsafe { raven::Rwindow_inject_mouse_button(session.window(), raven::R_MOUSE_LEFT, 0) };
     session.frame();
     assert_eq!(
-        opened(|workspace| workspace.selected.clone()),
+        selected_rels(),
         selected_before_pan,
         "a pan cleared the selection"
     );
+    let center_after = inspect(|state| state.frame_center(anchored)).flatten();
+    assert_ne!(center_before, center_after, "a pan did not move the page");
 
     // The wheel zooms around the pointer; a double click fits the page again.
     let fitted = zoom();
@@ -251,21 +276,29 @@ fn main() {
     })
     .expect("a pack")
     .expect("the sprite");
-    let frame_files = tree_files();
     assert_eq!(
-        opened(|workspace| {
-            (
-                workspace.selected.clone(),
-                workspace.frames_of(
-                    workspace.selected.first().expect("a selection"),
-                    &frame_files,
-                ),
-            )
-        }),
-        (vec!["hero/tall-a.png".to_string()], vec![tall_a])
+        opened(|workspace| { (workspace.selected.clone(), workspace.frames_of_selected()) }),
+        (
+            vec![Selected {
+                rel: "hero/tall-a.png".to_string(),
+                frame: None,
+            }],
+            vec![tall_a]
+        )
     );
 
-    // A numbered file stands for its whole animation.
+    // A numbered file is one frame of its animation: its own, not the lot.
+    let block: Vec<usize> = packed(|packed| {
+        packed
+            .frames
+            .iter()
+            .enumerate()
+            .filter(|(_, frame)| frame.file.starts_with("ui/block_"))
+            .map(|(index, _)| index)
+            .collect()
+    })
+    .expect("a pack");
+    assert_eq!(block.len(), 2, "{block:?}");
     let item = inspect(|state| {
         state
             .tree()
@@ -277,43 +310,64 @@ fn main() {
     .expect("the window")
     .expect("the file in the tree");
     click_item(&session, tree_view, item);
-    let animation: Vec<usize> = packed(|packed| {
-        packed
-            .frames
-            .iter()
-            .enumerate()
-            .filter(|(_, frame)| frame.animation.is_some())
-            .map(|(index, _)| index)
-            .collect()
-    })
-    .expect("a pack");
     picture(&session, "04-selected");
-    assert_eq!(animation.len(), 2, "{animation:?}");
-    // A numbered file of the tree is one frame of the animation: its own, not the lot.
-    let own = opened(|workspace| {
-        workspace.frames_of(
-            workspace.selected.first().expect("a selection"),
-            &frame_files,
-        )
-    });
-    assert_eq!(own.len(), 1, "{own:?}");
-    assert_eq!(own, vec![animation[0]], "block_00 is the first frame");
-    assert_eq!(
-        opened(|workspace| workspace.frames_of(
-            workspace.selected.first().expect("a selection"),
-            &frame_files
-        )),
-        own
-    );
+    let own = opened(|workspace| workspace.frames_of_selected());
+    assert_eq!(own, vec![block[0]], "block_00 is the first frame");
     // The other numbered file is the other frame.
     click_row(&session, tree_view, "ui/block_01.png");
-    let other = opened(|workspace| {
-        workspace.frames_of(
-            workspace.selected.first().expect("a selection"),
-            &frame_files,
-        )
-    });
-    assert_eq!(other, vec![animation[1]], "{other:?}");
+    let other = opened(|workspace| workspace.frames_of_selected());
+    assert_eq!(other, vec![block[1]], "{other:?}");
+
+    // A click on a frame of the animation in the preview pins that one frame and
+    // points the tree at the file the frame came from.
+    hover(&session, point_of(block[1]));
+    for press in [1, 0] {
+        unsafe { raven::Rwindow_inject_mouse_button(session.window(), raven::R_MOUSE_LEFT, press) };
+    }
+    session.frame();
+    assert_eq!(
+        opened(|workspace| { (workspace.selected.clone(), workspace.frames_of_selected()) }),
+        (
+            vec![Selected {
+                rel: "ui/block_01.png".to_string(),
+                frame: Some(block[1]),
+            }],
+            vec![block[1]]
+        ),
+        "the click did not pin the one frame of the animation"
+    );
+
+    // A gif row stands for every frame of its animation; a click on one of its frames
+    // in the preview pins that frame alone.
+    click_row(&session, tree_view, "anim/steps.gif");
+    assert_eq!(
+        opened(|workspace| { (workspace.selected.clone(), workspace.frames_of_selected()) }),
+        (
+            vec![Selected {
+                rel: "anim/steps.gif".to_string(),
+                frame: None,
+            }],
+            gif_frames.clone(),
+        ),
+        "the gif row is not every frame of the gif"
+    );
+    hover(&session, point_of(gif_frames[1]));
+    for press in [1, 0] {
+        unsafe { raven::Rwindow_inject_mouse_button(session.window(), raven::R_MOUSE_LEFT, press) };
+    }
+    session.frame();
+    assert_eq!(
+        opened(|workspace| { (workspace.selected.clone(), workspace.frames_of_selected()) }),
+        (
+            vec![Selected {
+                rel: "anim/steps.gif".to_string(),
+                frame: Some(gif_frames[1]),
+            }],
+            vec![gif_frames[1]],
+        ),
+        "the click did not pin the one frame of the gif"
+    );
+    picture(&session, "04c-gif-frame-selected");
 
     // A folder of the tree selects every frame inside it; the root row, all of them.
     let item = inspect(|state| {
@@ -327,13 +381,8 @@ fn main() {
     .expect("the window")
     .expect("the hero folder");
     click_item(&session, tree_view, item);
-    let (selected, frames) = opened(|workspace| {
-        (
-            workspace.selected.clone(),
-            workspace.frames_of_selected(&frame_files),
-        )
-    });
-    assert_eq!(selected.first().map(String::as_str), Some("hero"));
+    let frames = opened(|workspace| workspace.frames_of_selected());
+    assert_eq!(selected_rels().first().map(String::as_str), Some("hero"));
     assert_eq!(frames.len(), 5, "{frames:?}");
     let sources: Vec<String> = packed(|packed| {
         frames
@@ -359,7 +408,7 @@ fn main() {
     .expect("the root row");
     click_item(&session, tree_view, item);
     let total = packed(|packed| packed.frames.len()).expect("a pack");
-    let root_frames = opened(|workspace| workspace.frames_of_selected(&frame_files));
+    let root_frames = opened(|workspace| workspace.frames_of_selected());
     assert_eq!(root_frames.len(), total);
 
     // A folder dropped on the window is copied into the open folder, file by file.
@@ -379,12 +428,15 @@ fn main() {
             "{sprite}.png was not copied"
         );
     }
-    assert_eq!(files(), 14);
-    assert_eq!(packed(|packed| packed.frames.len()), Some(14));
+    assert_eq!(files(), 15);
+    assert_eq!(packed(|packed| packed.frames.len()), Some(14 + gif));
     let (kind, message, details) = status();
     assert_eq!(kind, StatusKind::Info);
     assert!(
-        message.starts_with("12 sprite(s) · 1 animation(s) · 14 frame(s)"),
+        message.starts_with(&format!(
+            "12 sprite(s) · 2 animation(s) · {} frame(s)",
+            14 + gif
+        )),
         "{message}"
     );
     assert!(
@@ -403,7 +455,7 @@ fn main() {
         "{:?}",
         status()
     );
-    assert_eq!(files(), 14);
+    assert_eq!(files(), 15);
 
     // A drop on a folder of the tree copies into that folder.
     let ui_row = inspect(|state| state.tree().folder_row("ui")).expect("the window");
@@ -415,8 +467,8 @@ fn main() {
     );
     picture(&session, "06-copied-into-ui");
     assert!(fixture.game.join("ui/shared/wide.png").is_file());
-    assert_eq!(files(), 19);
-    assert_eq!(packed(|packed| packed.frames.len()), Some(19));
+    assert_eq!(files(), 20);
+    assert_eq!(packed(|packed| packed.frames.len()), Some(19 + gif));
     assert!(
         status().2.contains("Copied shared into ui · 5 file(s)"),
         "{:?}",
@@ -533,7 +585,8 @@ fn main() {
     assert_eq!(
         status().1,
         format!(
-            "Packed 21 frame(s) → {}",
+            "Packed {} frame(s) → {}",
+            21 + gif,
             fixture.game.join("atlas").display()
         )
     );
@@ -599,9 +652,15 @@ fn arm_dialog_text(session: &Session, text: &str) {
     };
 }
 
-/// The paths of the file rows of the tree, as the frame lookups want them.
-fn tree_files() -> Vec<String> {
-    inspect(|state| state.tree().files()).expect("the window")
+/// The rows of the tree the window keeps selected, as paths inside the folder.
+fn selected_rels() -> Vec<String> {
+    opened(|workspace| {
+        workspace
+            .selected
+            .iter()
+            .map(|selected| selected.rel.clone())
+            .collect()
+    })
 }
 
 /// Selects a row of the tree by its path inside the folder.
@@ -733,6 +792,10 @@ fn picture(session: &Session, step: &str) {
     let Some(folder) = std::env::var_os(PICTURES) else {
         return;
     };
+    // The springs of the widgets (the sliding bar of the tree) settle first.
+    for _ in 0..24 {
+        session.frame();
+    }
     std::fs::create_dir_all(&folder).expect("the pictures folder");
     let path = PathBuf::from(folder).join(format!("{step}.png"));
     session.snapshot(&path).expect("a picture of the window");

@@ -78,6 +78,7 @@ pub fn crop_frame(frame: &RawFrame, rect: Rect) -> TrimmedFrame {
         source_width: frame.width,
         source_height: frame.height,
         trimmed: rect.x != 0 || rect.y != 0 || rect.w != frame.width || rect.h != frame.height,
+        file: frame.file.clone(),
     }
 }
 
@@ -91,6 +92,7 @@ fn full_frame(frame: &RawFrame) -> TrimmedFrame {
         source_width: frame.width,
         source_height: frame.height,
         trimmed: false,
+        file: frame.file.clone(),
     }
 }
 
@@ -135,6 +137,7 @@ mod tests {
             height,
             data,
             duration: 0.0,
+            file: String::new(),
         }
     }
 
