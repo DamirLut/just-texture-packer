@@ -87,6 +87,22 @@ fn fixture() -> Fixture {
         &["ghost.png", "soft.png"],
         &fixture.game.join("crop"),
     );
+    // A sprite whose content sits past where the pack can place it on the page:
+    // pointing at it draws the outline of the trimming with negative positions,
+    // which once aborted the whole window.
+    let mut probe = vec![0u8; 128 * 128 * 4];
+    for y in 90..98 {
+        for x in 100..108 {
+            let at = (y * 128 + x) * 4;
+            probe[at] = 0;
+            probe[at + 1] = 200;
+            probe[at + 2] = 60;
+            probe[at + 3] = 255;
+        }
+    }
+    let png = just_texture_packer::image::codec::encode_png(&probe, 128, 128, 6)
+        .expect("the probe sprite encodes");
+    std::fs::write(fixture.game.join("crop/probe.png"), png).expect("the probe sprite");
     std::fs::write(&fixture.readme, "not an image").expect("a text file");
     fixture
 }
@@ -123,7 +139,7 @@ fn main() {
     picture(&session, "01-opened");
     let root = opened(|workspace| std::fs::canonicalize(&workspace.root).expect("the folder"));
     assert_eq!(root, fixture.game.canonicalize().expect("the folder"));
-    assert_eq!(files(), 10);
+    assert_eq!(files(), 11);
     // The frames of the gif: one file, every one of them its own.
     let gif_frames: Vec<usize> = packed(|packed| {
         packed
@@ -137,11 +153,11 @@ fn main() {
     .expect("a pack");
     let gif = gif_frames.len();
     assert!(gif > 1, "the gif has {gif} frame(s)");
-    assert_eq!(packed(|packed| packed.frames.len()), Some(9 + gif));
+    assert_eq!(packed(|packed| packed.frames.len()), Some(10 + gif));
     assert!(
         status().1.starts_with(&format!(
-            "7 sprite(s) · 2 animation(s) · {} frame(s) · ",
-            9 + gif
+            "8 sprite(s) · 2 animation(s) · {} frame(s) · ",
+            10 + gif
         )),
         "{:?}",
         status()
@@ -185,6 +201,33 @@ fn main() {
     picture(&session, "03-hover");
     hover(&session, [4.0, 4.0]);
     assert_eq!(hovered(), None);
+
+    // The sprite whose trimmed content sits past where the page can place it:
+    // pointing at it draws the outline of the trimming with negative positions.
+    let probe = packed(|packed| {
+        packed
+            .frames
+            .iter()
+            .position(|frame| frame.file == "crop/probe.png")
+    })
+    .expect("a pack")
+    .expect("the probe sprite");
+    let (region_x, offset_x) = packed(|packed| {
+        let frame = &packed.frames[probe];
+        (frame.region.x, frame.source_offset.0)
+    })
+    .expect("a pack");
+    assert!(
+        region_x < offset_x,
+        "the probe sits at {region_x} with its content at {offset_x}: not the negative case"
+    );
+    hover(&session, point_of(probe));
+    assert_eq!(
+        hovered(),
+        Some(probe),
+        "the probe sprite did not survive the hover"
+    );
+    picture(&session, "03b-hover-probe");
 
     // A click on a sprite points the tree at its file: the folders above it unfold so
     // the file itself is the highlighted row.
@@ -464,14 +507,14 @@ fn main() {
             "{sprite}.png was not copied"
         );
     }
-    assert_eq!(files(), 15);
-    assert_eq!(packed(|packed| packed.frames.len()), Some(14 + gif));
+    assert_eq!(files(), 16);
+    assert_eq!(packed(|packed| packed.frames.len()), Some(15 + gif));
     let (kind, message, details) = status();
     assert_eq!(kind, StatusKind::Info);
     assert!(
         message.starts_with(&format!(
-            "12 sprite(s) · 2 animation(s) · {} frame(s)",
-            14 + gif
+            "13 sprite(s) · 2 animation(s) · {} frame(s)",
+            15 + gif
         )),
         "{message}"
     );
@@ -491,7 +534,7 @@ fn main() {
         "{:?}",
         status()
     );
-    assert_eq!(files(), 15);
+    assert_eq!(files(), 16);
 
     // A drop on a folder of the tree copies into that folder.
     let ui_row = inspect(|state| state.tree().folder_row("ui")).expect("the window");
@@ -503,8 +546,8 @@ fn main() {
     );
     picture(&session, "06-copied-into-ui");
     assert!(fixture.game.join("ui/shared/wide.png").is_file());
-    assert_eq!(files(), 20);
-    assert_eq!(packed(|packed| packed.frames.len()), Some(19 + gif));
+    assert_eq!(files(), 21);
+    assert_eq!(packed(|packed| packed.frames.len()), Some(20 + gif));
     assert!(
         status().2.contains("Copied shared into ui · 5 file(s)"),
         "{:?}",
@@ -622,7 +665,7 @@ fn main() {
         status().1,
         format!(
             "Packed {} frame(s) → {}",
-            21 + gif,
+            22 + gif,
             fixture.game.join("atlas").display()
         )
     );
