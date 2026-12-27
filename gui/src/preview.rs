@@ -351,6 +351,9 @@ impl AtlasView {
     ) {
         self.size = [width, height];
         let colors = Colors::read();
+        // A zoomed page is far bigger than the view: nothing of it may leak into
+        // the widgets around this one.
+        painter.clip([0.0, 0.0, width, height]);
         let (Some(packed), Some(page), Some(texture)) = (
             packed,
             packed.and_then(|packed| packed.pages.get(self.page)),
@@ -371,6 +374,7 @@ impl AtlasView {
                     colors.dim,
                 );
             }
+            painter.unclip();
             return;
         };
 
@@ -444,6 +448,7 @@ impl AtlasView {
                 .filter(|peek| peek.path == frame.source);
             card(painter, [width, height], on_view, frame, &colors, peek);
         }
+        painter.unclip();
     }
 }
 

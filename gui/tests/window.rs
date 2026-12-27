@@ -322,9 +322,13 @@ fn main() {
     // The wheel zooms around the pointer; a double click fits the page again.
     let fitted = zoom();
     hover(&session, point_of(plain));
-    unsafe { raven::Rwindow_inject_mouse_wheel(session.window(), 0.0, 2.0) };
+    for _ in 0..4 {
+        unsafe { raven::Rwindow_inject_mouse_wheel(session.window(), 0.0, 2.0) };
+    }
     session.frame();
     assert_ne!(zoom(), fitted, "the wheel did not zoom");
+    // A zoomed page is bigger than the view: the widgets around it stay clean.
+    picture(&session, "03c-zoomed");
     for pressed in [1, 0, 1, 0] {
         unsafe {
             raven::Rwindow_inject_mouse_button(session.window(), raven::R_MOUSE_LEFT, pressed)
