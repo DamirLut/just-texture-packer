@@ -1,6 +1,6 @@
 [package]
 name = "just-texture-packer"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Pack a folder of images into an optimized texture atlas plus engine manifests (PixiJS first)."
